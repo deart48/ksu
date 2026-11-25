@@ -1,11 +1,10 @@
 package routes
 
-import io.ktor.server.routing.*
 import io.ktor.server.response.*
-import io.ktor.server.application.*
+import io.ktor.server.routing.*
 
 fun Route.healthRoute() {
     get("/health") {
-        call.respond(mapOf("status" to "ok"))
+        call.respond(mapOf("status" to "ok", "time" to System.currentTimeMillis()))
     }
 }

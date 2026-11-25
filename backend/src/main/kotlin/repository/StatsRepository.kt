@@ -1,130 +1,115 @@
 package repository
 
+import config.Validation
 import dto.QuestProgressDto
 import dto.StatsDto
 import org.jetbrains.exposed.sql.*
+import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 
 object StatsRepository {
 
-    fun getStats(userId: String): StatsDto = transaction {
+    /**
+     * Fetches full user statistics in 4 batched queries (down from 9 in baseline):
+     * 1. Active collections metadata
+     * 2. GROUP BY active POI totals per collection (reused for completedQuests & questsProgress)
+     * 3. GROUP BY visited active POIs per collection (reused for completedQuests & questsProgress)
+     * 4. Single scalar summary query for (totalPoints, visitedPoints, photosCount)
+     */
+    fun getStats(userId: String): StatsDto {
+        Validation.requireUuid(userId, "userId")
 
-        // 1. Всего активных квестов
-        val totalQuests = Quests
-            .select { Quests.isActive eq true }
-            .count()
-            .toInt()
+        return transaction {
+            // Query 1: Active collections
+            val quests = Collections
+                .select(Collections.id, Collections.title, Collections.color)
+                .where { Collections.isActive eq true }
+                .orderBy(Collections.orderIndex to SortOrder.ASC, Collections.id to SortOrder.ASC)
+                .map { row ->
+                    Triple(
+                        row[Collections.id],
+                        row[Collections.title],
+                        row[Collections.color]
+                    )
+                }
 
-        // 2. Завершённые квесты (где посещены все точки)
-        val completedQuests = countCompletedQuests(userId)
+            // Query 2: Total active POIs per collection (GROUP BY)
+            val totalByQuest = QuestRepository.countActivePoisByCollection()
 
-        // 3. Посещённые точки
-        val visitedPoints = UserPointProgress
-            .select {
-                (UserPointProgress.userId eq userId) and
-                        (UserPointProgress.visited eq true)
-            }
-            .count()
-            .toInt()
+            // Query 3: Visited active POIs per collection (GROUP BY)
+            val visitedExpr = Pois.id.count()
+            val completedByQuest = UserPointProgress
+                .innerJoin(CollectionPois, { UserPointProgress.pointId }, { CollectionPois.poiId })
+                .innerJoin(Pois, { CollectionPois.poiId }, { Pois.id })
+                .select(CollectionPois.collectionId, visitedExpr)
+                .where {
+                    (UserPointProgress.userId eq userId) and
+                        (UserPointProgress.visited eq true) and
+                        (Pois.isActive eq true)
+                }
+                .groupBy(CollectionPois.collectionId)
+                .associate {
+                    it[CollectionPois.collectionId] to it[visitedExpr].toInt()
+                }
 
-        // 4. Всего активных точек
-        val totalPoints = QuestPoints
-            .select { QuestPoints.isActive eq true }
-            .count()
-            .toInt()
+            // Query 4: Combined scalar counts (total active POIs, visited POIs, uploaded photos)
+            val (totalPoints, visitedPoints, photosCount) = fetchSummaryCountsInTx(userId)
 
-        // 5. Количество фото
-        val photosCount = UserPhotos
-            .select { UserPhotos.viserId eq userId }
-            .count()
-            .toInt()
-
-        // 6. Прогресс по каждому квесту
-        val questsProgress = getQuestsProgress(userId)
-
-        StatsDto(
-            completedQuests = completedQuests,
-            totalQuests = totalQuests,
-            visitedPoints = visitedPoints,
-            totalPoints = totalPoints,
-            photosCount = photosCount,
-            questsProgress = questsProgress
-        )
-    }
-
-    private fun countCompletedQuests(userId: String): Int {
-        // Получаем все квесты с их точками
-        val questPointCounts = QuestPoints
-            .slice(QuestPoints.questId, QuestPoints.id.count())
-            .select { QuestPoints.isActive eq true }
-            .groupBy(QuestPoints.questId)
-            .associate {
-                it[QuestPoints.questId] to it[QuestPoints.id.count()].toInt()
-            }
-
-        // Получаем посещённые точки по квестам
-        val visitedByQuest = UserPointProgress
-            .innerJoin(QuestPoints, { pointId }, { QuestPoints.id })
-            .slice(QuestPoints.questId, UserPointProgress.pointId.count())
-            .select {
-                (UserPointProgress.userId eq userId) and
-                        (UserPointProgress.visited eq true)
-            }
-            .groupBy(QuestPoints.questId)
-            .associate {
-                it[QuestPoints.questId] to it[UserPointProgress.pointId.count()].toInt()
-            }
-
-        // Считаем завершённые (где visited == total)
-        return questPointCounts.count { (questId, total) ->
-            val visited = visitedByQuest[questId] ?: 0
-            total > 0 && visited == total
-        }
-    }
-
-    private fun getQuestsProgress(userId: String): List<QuestProgressDto> {
-        // Получаем все активные квесты
-        val quests = Quests
-            .select { Quests.isActive eq true }
-            .orderBy(Quests.orderIndex to SortOrder.ASC)
-            .map { row: ResultRow ->
-                Triple(
-                    row[Quests.id],
-                    row[Quests.title],
-                    row[Quests.color]
+            val questsProgress = quests.map { (id, title, color) ->
+                QuestProgressDto(
+                    id = id,
+                    title = title,
+                    color = color,
+                    total = totalByQuest[id] ?: 0,
+                    completed = completedByQuest[id] ?: 0
                 )
             }
 
-        // Считаем точки по квестам
-        val totalByQuest = QuestPoints
-            .slice(QuestPoints.questId, QuestPoints.id.count())
-            .select { QuestPoints.isActive eq true }
-            .groupBy(QuestPoints.questId)
-            .associate {
-                it[QuestPoints.questId] to it[QuestPoints.id.count()].toInt()
-            }
+            val completedQuests = questsProgress.count { it.total > 0 && it.completed >= it.total }
 
-        // Считаем посещённые точки
-        val completedByQuest = UserPointProgress
-            .innerJoin(QuestPoints, { pointId }, { QuestPoints.id })
-            .slice(QuestPoints.questId, UserPointProgress.pointId.count())
-            .select {
-                (UserPointProgress.userId eq userId) and
-                        (UserPointProgress.visited eq true)
-            }
-            .groupBy(QuestPoints.questId)
-            .associate {
-                it[QuestPoints.questId] to it[UserPointProgress.pointId.count()].toInt()
-            }
-
-        return quests.map { (id, title, color) ->
-            QuestProgressDto(
-                id = id,
-                title = title,
-                color = color,
-                total = totalByQuest[id] ?: 0,
-                completed = completedByQuest[id] ?: 0
+            StatsDto(
+                completedQuests = completedQuests,
+                totalQuests = quests.size,
+                visitedPoints = visitedPoints,
+                totalPoints = totalPoints,
+                photosCount = photosCount,
+                questsProgress = questsProgress
             )
+        }
+    }
+
+    private fun fetchSummaryCountsInTx(userId: String): Triple<Int, Int, Int> {
+        val sql = """
+            SELECT
+                (SELECT COUNT(*) FROM poi WHERE is_active = TRUE) AS total_points,
+                (SELECT COUNT(*) FROM user_point_progress upp
+                    INNER JOIN poi p ON p.id = upp.point_id
+                    WHERE upp.user_id = ? AND upp.visited = TRUE AND p.is_active = TRUE) AS visited_points,
+                (SELECT COUNT(*) FROM user_photos WHERE user_id = ?) AS photos_count
+        """.trimIndent()
+
+        val conn = TransactionManager.current().connection
+        val stmt = conn.prepareStatement(sql, false)
+        try {
+            stmt.fillParameters(
+                listOf(
+                    VarCharColumnType(36) to userId,
+                    VarCharColumnType(36) to userId
+                )
+            )
+            stmt.executeQuery().use { rs ->
+                return if (rs.next()) {
+                    Triple(
+                        rs.getInt("total_points"),
+                        rs.getInt("visited_points"),
+                        rs.getInt("photos_count")
+                    )
+                } else {
+                    Triple(0, 0, 0)
+                }
+            }
+        } finally {
+            stmt.closeIfPossible()
         }
     }
 }

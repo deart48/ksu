@@ -1,179 +1,139 @@
 package routes
 
-import config.Security
+import config.*
 import dto.ApiResponse
-import dto.LocationPhotosDto
-import dto.MyPhotosResponse
-import dto.PhotoDto
-import dto.PhotoUploadResponse
 import io.ktor.http.*
 import io.ktor.http.content.*
-import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.jvm.javaio.*
 import repository.PhotoRepository
+import java.io.File
+import java.io.FileOutputStream
 
 fun Route.photoRoutes() {
-
     route("/photos") {
-
-        /**
-         * POST /photos
-         * Загрузить фото (multipart/form-data)
-         */
         post {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-                ?: return@post call.respond(
-                    HttpStatusCode.Unauthorized,
-                    ApiResponse<PhotoUploadResponse>(success = false, message = "Unauthorized")
-                )
-
+            val userId = call.requireUserId()
             val multipart = call.receiveMultipart()
 
             var pointId: String? = null
             var description: String? = null
-            var fileBytes: ByteArray? = null
+            var isPublic = false
             var fileName: String? = null
+            var fileContentType: ContentType? = null
+            var stagedTempFile: File? = null
 
-            multipart.forEachPart { part ->
-                when (part) {
-                    is PartData.FormItem -> {
-                        when (part.name) {
-                            "point_id" -> pointId = part.value
-                            "description" -> description = part.value
+            try {
+                multipart.forEachPart { part ->
+                    try {
+                        when (part) {
+                            is PartData.FormItem -> {
+                                when (part.name) {
+                                    "point_id" -> pointId = part.value.trim()
+                                    "description" -> description = part.value
+                                    "is_public" -> isPublic = part.value.equals("true", ignoreCase = true) || part.value == "1"
+                                }
+                            }
+                            is PartData.FileItem -> {
+                                if (part.name == "photo" && stagedTempFile == null) {
+                                    fileName = part.originalFileName ?: "photo.jpg"
+                                    fileContentType = part.contentType
+                                    Validation.validateImageExtension(fileName)
+                                    Validation.validateImageContentType(fileContentType)
+
+                                    val tmp = File.createTempFile("photo-stage-", ".tmp")
+                                    stagedTempFile = tmp
+                                    streamToStagingFile(
+                                        inputStream = part.provider().toInputStream(),
+                                        targetFile = tmp,
+                                        maxBytes = AppConfig.maxPhotoSizeBytes
+                                    )
+                                }
+                            }
+                            else -> {}
                         }
+                    } finally {
+                        part.dispose()
                     }
-                    is PartData.FileItem -> {
-                        if (part.name == "photo") {
-                            fileName = part.originalFileName ?: "photo.jpg"
-                            fileBytes = part.streamProvider().readBytes()
-                        }
-                    }
-                    else -> {}
                 }
-                part.dispose()
-            }
 
-            if (pointId == null || fileBytes == null) {
-                return@post call.respond(
-                    HttpStatusCode.BadRequest,
-                    ApiResponse<PhotoUploadResponse>(
-                        success = false,
-                        message = "point_id and photo are required"
+                val validPointId = Validation.requirePointId(pointId, "point_id")
+                val staged = stagedTempFile
+                    ?: throw ValidationException("point_id and photo are required")
+
+                val result = staged.inputStream().use { stream ->
+                    PhotoRepository.uploadPhoto(
+                        userId = userId,
+                        pointId = validPointId,
+                        description = description,
+                        fileName = fileName ?: "photo.jpg",
+                        contentType = fileContentType,
+                        inputStream = stream,
+                        isPublic = isPublic
                     )
-                )
-            }
+                }
 
-            val result = PhotoRepository.uploadPhoto(
-                userId = userId,
-                pointId = pointId!!,
-                description = description,
-                fileBytes = fileBytes!!,
-                fileName = fileName ?: "photo.jpg"
-            )
-
-            if (result != null) {
                 call.respond(
+                    HttpStatusCode.Created,
                     ApiResponse(
                         success = true,
                         data = result,
                         message = "Фото загружено"
                     )
                 )
-            } else {
-                call.respond(
-                    HttpStatusCode.InternalServerError,
-                    ApiResponse<PhotoUploadResponse>(success = false, message = "Failed to upload")
-                )
+            } finally {
+                stagedTempFile?.delete()
             }
         }
 
-        /**
-         * GET /photos/point/{pointId}
-         * Получить фото для точки
-         */
         get("/point/{pointId}") {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-                ?: return@get call.respond(
-                    HttpStatusCode.Unauthorized,
-                    ApiResponse<List<PhotoDto>>(success = false, message = "Unauthorized")
-                )
-
-            val pointId = call.parameters["pointId"]
-                ?: return@get call.respond(
-                    HttpStatusCode.BadRequest,
-                    ApiResponse<List<PhotoDto>>(success = false, message = "pointId is required")
-                )
-
+            val userId = call.requireUserId()
+            val pointId = Validation.requirePointId(call.parameters["pointId"], "pointId")
             val photos = PhotoRepository.getPointPhotos(userId, pointId)
-
-            call.respond(
-                ApiResponse(
-                    success = true,
-                    data = photos
-                )
-            )
+            call.respond(ApiResponse(success = true, data = photos))
         }
 
-        /**
-         * GET /photos/my
-         * Получить все мои фото
-         */
         get("/my") {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-                ?: return@get call.respond(
-                    HttpStatusCode.Unauthorized,
-                    ApiResponse<MyPhotosResponse>(success = false, message = "Unauthorized")
-                )
-
+            val userId = call.requireUserId()
             val result = PhotoRepository.getMyPhotos(userId)
-
-            call.respond(
-                ApiResponse(
-                    success = true,
-                    data = result
-                )
-            )
+            call.respond(ApiResponse(success = true, data = result))
         }
 
-        /**
-         * DELETE /photos/{photoId}
-         * Удалить фото
-         */
         delete("/{photoId}") {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-                ?: return@delete call.respond(
-                    HttpStatusCode.Unauthorized,
-                    ApiResponse<Any>(success = false, message = "Unauthorized")
-                )
-
-            val photoId = call.parameters["photoId"]
-                ?: return@delete call.respond(
-                    HttpStatusCode.BadRequest,
-                    ApiResponse<Any>(success = false, message = "photoId is required")
-                )
-
+            val userId = call.requireUserId()
+            val photoId = Validation.requireUuid(call.parameters["photoId"], "photoId")
             val deleted = PhotoRepository.deletePhoto(userId, photoId)
+            if (!deleted) {
+                throw ResourceNotFoundException("Фото не найдено")
+            }
+            call.respond(ApiResponse<Unit>(success = true, message = "Фото удалено"))
+        }
+    }
+}
 
-            if (deleted) {
-                call.respond(
-                    ApiResponse<Any>(success = true, message = "Фото удалено")
-                )
-            } else {
-                call.respond(
-                    HttpStatusCode.NotFound,
-                    ApiResponse<Any>(success = false, message = "Фото не найдено")
-                )
+private fun streamToStagingFile(
+    inputStream: java.io.InputStream,
+    targetFile: File,
+    maxBytes: Long
+) {
+    var total = 0L
+    inputStream.use { input ->
+        FileOutputStream(targetFile).use { output ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    throw PayloadTooLargeException("File exceeds maximum allowed size of $maxBytes bytes")
+                }
+                output.write(buffer, 0, read)
             }
         }
+    }
+    if (total == 0L) {
+        throw ValidationException("Uploaded file is empty")
     }
 }

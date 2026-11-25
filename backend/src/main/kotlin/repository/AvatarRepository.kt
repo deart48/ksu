@@ -1,77 +1,100 @@
 package repository
 
 import config.AppConfig
+import config.ResourceNotFoundException
+import config.Validation
 import dto.AvatarUploadResponse
-import org.jetbrains.exposed.sql.select
+import io.ktor.http.*
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import java.io.File
+import java.io.InputStream
+import java.time.LocalDateTime
 
 object AvatarRepository {
 
     private const val RELATIVE_AVATAR_DIR = "avatars"
-
-    private val uploadDir get() = AppConfig.uploadDir
-    private val baseUrl get() = AppConfig.baseUrl
+    private val uploadRoot get() = File(AppConfig.uploadDir)
 
     fun uploadAvatar(
         userId: String,
-        fileBytes: ByteArray,
-        fileName: String
-    ): AvatarUploadResponse? = transaction {
-        val extension = fileName.substringAfterLast(".", "jpg").lowercase()
-        val allowedExtensions = listOf("jpg", "jpeg", "png", "webp", "gif")
-        val finalExtension = if (extension in allowedExtensions) extension else "jpg"
+        fileName: String,
+        contentType: ContentType? = null,
+        inputStream: InputStream
+    ): AvatarUploadResponse {
+        Validation.requireUuid(userId, "userId")
+        val extension = Validation.validateImageExtension(fileName)
+        Validation.validateImageContentType(contentType)
 
-        // Удалить старый аватар с диска
-        val oldAvatarUrl = Users
-            .slice(Users.avatarUrl)
-            .select { Users.id eq userId }
-            .singleOrNull()
-            ?.get(Users.avatarUrl)
-
-        if (oldAvatarUrl != null) {
-            val oldFile = File("$uploadDir/$oldAvatarUrl")
-            if (oldFile.exists()) oldFile.delete()
+        val oldAvatarUrl = transaction {
+            val row = Users
+                .select(Users.id, Users.avatarUrl)
+                .where { Users.id eq userId }
+                .singleOrNull()
+                ?: throw ResourceNotFoundException("User not found")
+            row[Users.avatarUrl]
         }
 
-        // Папка: {uploadDir}/avatars/
-        val absoluteDir = File("$uploadDir/$RELATIVE_AVATAR_DIR")
-        if (!absoluteDir.exists()) absoluteDir.mkdirs()
+        val relativePath = "$RELATIVE_AVATAR_DIR/$userId.$extension"
+        val savedFile = Validation.streamImageToFile(
+            inputStream = inputStream,
+            baseDir = uploadRoot,
+            relativeTargetPath = relativePath,
+            maxBytes = AppConfig.maxAvatarSizeBytes
+        )
 
-        val avatarFileName = "$userId.$finalExtension"
-        // В БД: avatars/{userId}.jpg
-        val relativePath = "$RELATIVE_AVATAR_DIR/$avatarFileName"
-        val absolutePath = "$uploadDir/$relativePath"
-
-        File(absolutePath).writeBytes(fileBytes)
-
-        Users.update({ Users.id eq userId }) {
-            it[avatarUrl] = relativePath
+        try {
+            transaction {
+                Users.update({ Users.id eq userId }) {
+                    it[avatarUrl] = relativePath
+                    it[updatedAt] = LocalDateTime.now()
+                }
+            }
+        } catch (ex: Throwable) {
+            savedFile.delete()
+            throw ex
         }
 
-        val timestamp = System.currentTimeMillis()
-        AvatarUploadResponse(
+        if (oldAvatarUrl != null && oldAvatarUrl != relativePath) {
+            runCatching {
+                val oldFile = Validation.resolveSafePath(uploadRoot, oldAvatarUrl)
+                if (oldFile.exists() && oldFile.isFile) {
+                    oldFile.delete()
+                }
+            }
+        }
+
+        return AvatarUploadResponse(
             avatarUrl = relativePath,
-            fullUrl = "$baseUrl/uploads/$relativePath?t=$timestamp"
+            fullUrl = AppConfig.buildUploadUrl(relativePath, cacheBuster = true) ?: relativePath
         )
     }
 
-    fun deleteAvatar(userId: String): Boolean = transaction {
-        val avatarUrl = Users
-            .slice(Users.avatarUrl)
-            .select { Users.id eq userId }
-            .singleOrNull()
-            ?.get(Users.avatarUrl)
+    fun deleteAvatar(userId: String): Boolean {
+        Validation.requireUuid(userId, "userId")
 
-        if (avatarUrl != null) {
-            val file = File("$uploadDir/$avatarUrl")
-            if (file.exists()) file.delete()
+        val oldAvatarUrl = transaction {
+            val existing = Users
+                .select(Users.avatarUrl)
+                .where { Users.id eq userId }
+                .singleOrNull()
+                ?.get(Users.avatarUrl)
+
+            Users.update({ Users.id eq userId }) {
+                it[avatarUrl] = null
+                it[updatedAt] = LocalDateTime.now()
+            }
+            existing
         }
 
-        Users.update({ Users.id eq userId }) {
-            it[Users.avatarUrl] = null
+        if (oldAvatarUrl != null) {
+            runCatching {
+                val oldFile = Validation.resolveSafePath(uploadRoot, oldAvatarUrl)
+                if (oldFile.exists() && oldFile.isFile) {
+                    oldFile.delete()
+                }
+            }
         }
-        true
+        return true
     }
 }

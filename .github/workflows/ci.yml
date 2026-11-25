@@ -18,6 +18,20 @@ jobs:
   backend:
     name: Backend (Ktor / Kotlin)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: myvoronesh_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d myvoronesh_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -37,7 +51,11 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build, test, and package fat JAR
+      - name: Build, test (unit + PostGIS Flyway integration), and package fat JAR
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/myvoronesh_test
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: postgres_ci_password
         run: ./gradlew check buildFatJar --no-daemon
 
       - name: Verify Docker image build

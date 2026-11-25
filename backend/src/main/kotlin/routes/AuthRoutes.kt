@@ -1,101 +1,151 @@
 package routes
 
-import config.Security
-import dto.AuthResponse
-import dto.LoginRequest
-import dto.RegisterRequest
-import dto.UserDto
-
-import io.ktor.server.application.*
+import config.*
+import dto.*
+import io.ktor.http.*
+import io.ktor.server.auth.*
+import io.ktor.server.plugins.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.http.*
-
-import repository.UserRepository
 import org.mindrot.jbcrypt.BCrypt
+import repository.SessionRepository
+import repository.UserRepository
 
 fun Route.authRoutes() {
-
     route("/auth") {
+        post("/register") {
+            val request = call.receive<RegisterRequest>()
+            val login = request.login.trim()
 
-        post("/login") {
-            val request = call.receive<LoginRequest>()
-
-            val auth = UserRepository.findAuthByLogin(request.login)
-                ?: return@post call.respond(
-                    HttpStatusCode.Unauthorized,
-                    AuthResponse(false, message = "Неверный логин или пароль")
-                )
-
-            val passwordOk = try {
-                BCrypt.checkpw(request.password, auth.passwordHash)
-            } catch (e: Exception) {
-                false
+            if (login.length < 3 || login.length > 50) {
+                throw ValidationException("Логин должен быть от 3 до 50 символов")
+            }
+            if (request.password.length < 6) {
+                throw ValidationException("Пароль должен быть не менее 6 символов")
             }
 
-            if (!passwordOk) {
-                return@post call.respond(
-                    HttpStatusCode.Unauthorized,
-                    AuthResponse(success = false, message = "Неверный логин или пароль")
-                )
+            if (UserRepository.findAuthByLogin(login) != null) {
+                throw ConflictException("Логин уже занят")
             }
 
-            val user = UserRepository.findById(auth.id)
-                ?: return@post call.respond(
-                    HttpStatusCode.InternalServerError,
-                    AuthResponse(false, message = "User not found")
-                )
-
-            // ✅ Используем Security.generateToken для нового формата
-            // Но для совместимости можно оставить старый формат:
-            val token = "test-token-${user.id}"
-
-            // Или новый формат (раскомментируйте когда будете готовы):
-            // val token = Security.generateToken(user.id)
+            val user = UserRepository.createUser(login, request.password, UserRoles.USER)
+            val accessToken = Security.generateAccessToken(user.id, user.role)
+            val refreshToken = SessionRepository.createSession(
+                userId = user.id,
+                deviceInfo = call.request.headers[HttpHeaders.UserAgent],
+                ipAddress = call.request.origin.remoteAddress
+            )
 
             call.respond(
+                HttpStatusCode.Created,
                 AuthResponse(
                     success = true,
-                    token = token,
+                    token = accessToken,
+                    accessToken = accessToken,
+                    refreshToken = refreshToken,
+                    expiresIn = AppConfig.jwtAccessTtlMinutes * 60,
+                    userId = user.id,
                     user = user
                 )
             )
         }
 
-        post("/register") {
-            val request = call.receive<RegisterRequest>()
+        post("/login") {
+            val request = call.receive<LoginRequest>()
+            val login = request.login.trim()
 
-            if (request.password.length < 6) {
-                return@post call.respond(
-                    HttpStatusCode.BadRequest,
-                    AuthResponse(success = false, message = "Пароль должен быть не менее 6 символов")
-                )
+            val auth = UserRepository.findAuthByLogin(login)
+                ?: throw UnauthorizedException("Неверный логин или пароль")
+
+            if (!auth.isActive) {
+                throw ForbiddenException("Аккаунт отключён")
             }
 
-            val exists = UserRepository.findAuthByLogin(request.login)
-            if (exists != null) {
-                return@post call.respond(
-                    HttpStatusCode.Conflict,
-                    AuthResponse(false, message = "Логин уже занят")
-                )
+            val passwordOk = try {
+                BCrypt.checkpw(request.password, auth.passwordHash)
+            } catch (_: Exception) {
+                false
             }
 
-            val user = UserRepository.createUser(request.login, request.password)
-                ?: return@post call.respond(
-                    HttpStatusCode.InternalServerError,
-                    AuthResponse(false, message = "Ошибка создания пользователя")
-                )
+            if (!passwordOk) {
+                throw UnauthorizedException("Неверный логин или пароль")
+            }
 
-            val token = "test-token-${user.id}"
+            UserRepository.touchLastLogin(auth.id)
+            val user = UserRepository.findById(auth.id)
+                ?: throw ResourceNotFoundException("Пользователь не найден")
+
+            val accessToken = Security.generateAccessToken(user.id, user.role)
+            val refreshToken = SessionRepository.createSession(
+                userId = user.id,
+                deviceInfo = call.request.headers[HttpHeaders.UserAgent],
+                ipAddress = call.request.origin.remoteAddress
+            )
 
             call.respond(
                 AuthResponse(
                     success = true,
-                    token = token,
+                    token = accessToken,
+                    accessToken = accessToken,
+                    refreshToken = refreshToken,
+                    expiresIn = AppConfig.jwtAccessTtlMinutes * 60,
+                    userId = user.id,
                     user = user
                 )
             )
+        }
+
+        post("/refresh") {
+            val request = call.receive<RefreshTokenRequest>()
+            if (request.refreshToken.isBlank()) {
+                throw ValidationException("refreshToken is required")
+            }
+
+            val rotated = SessionRepository.rotateRefreshSession(
+                rawRefreshToken = request.refreshToken,
+                deviceInfo = call.request.headers[HttpHeaders.UserAgent],
+                ipAddress = call.request.origin.remoteAddress
+            ) ?: throw UnauthorizedException("Invalid or expired refresh token")
+
+            val accessToken = Security.generateAccessToken(rotated.user.id, rotated.user.role)
+
+            call.respond(
+                AuthResponse(
+                    success = true,
+                    token = accessToken,
+                    accessToken = accessToken,
+                    refreshToken = rotated.refreshToken,
+                    expiresIn = AppConfig.jwtAccessTtlMinutes * 60,
+                    userId = rotated.user.id,
+                    user = rotated.user
+                )
+            )
+        }
+
+        authenticate(Security.JWT_AUTH_NAME, optional = true) {
+            post("/logout") {
+                val userId = call.authenticatedUserId()
+                val request = runCatching { call.receive<LogoutRequest>() }.getOrNull()
+
+                if (userId == null && request?.refreshToken.isNullOrBlank()) {
+                    throw UnauthorizedException("Authentication or refreshToken is required")
+                }
+
+                if (request?.allDevices == true) {
+                    val uid = userId ?: throw UnauthorizedException("Authentication required to revoke all sessions")
+                    SessionRepository.revokeAllForUser(uid)
+                } else if (!request?.refreshToken.isNullOrBlank()) {
+                    SessionRepository.revokeByRefreshToken(
+                        rawRefreshToken = request!!.refreshToken!!,
+                        expectedUserId = userId
+                    )
+                } else if (userId != null) {
+                    SessionRepository.revokeAllForUser(userId)
+                }
+
+                call.respond(ApiResponse<Unit>(success = true, message = "Logged out"))
+            }
         }
     }
 }

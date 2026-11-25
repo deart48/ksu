@@ -1,23 +1,40 @@
 import config.AppConfig
 import config.DataBase
-import io.ktor.server.application.*
-import io.ktor.server.engine.*
-import io.ktor.server.http.content.*
-import io.ktor.server.netty.*
-import io.ktor.server.plugins.contentnegotiation.*
+import config.configureSecurity
+import config.configureStatusPages
+import io.ktor.http.*
 import io.ktor.serialization.gson.*
-import io.ktor.server.routing.*
-import java.io.File
+import io.ktor.server.application.*
+import io.ktor.server.netty.*
+import io.ktor.server.plugins.calllogging.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.plugins.cors.routing.*
 
 fun main(args: Array<String>) {
     EngineMain.main(args)
 }
 
 fun Application.module() {
-    // 1. Инициализация конфига (BASE_URL, UPLOAD_DIR)
+    configureApplication(initDatabase = true)
+}
+
+fun Application.configureApplication(initDatabase: Boolean = true) {
     AppConfig.init(this)
 
-    // 2. Сериализация JSON через Gson
+    install(CallLogging)
+
+    install(CORS) {
+        allowMethod(HttpMethod.Options)
+        allowMethod(HttpMethod.Get)
+        allowMethod(HttpMethod.Post)
+        allowMethod(HttpMethod.Put)
+        allowMethod(HttpMethod.Patch)
+        allowMethod(HttpMethod.Delete)
+        allowHeader(HttpHeaders.Authorization)
+        allowHeader(HttpHeaders.ContentType)
+        anyHost()
+    }
+
     install(ContentNegotiation) {
         gson {
             setPrettyPrinting()
@@ -25,17 +42,12 @@ fun Application.module() {
         }
     }
 
-    // 3. Подключение к БД
-    DataBase.init(this)
+    configureStatusPages()
+    configureSecurity()
 
-    // 4. Раздача статических файлов (фото, аватары, точки квестов)
-    //    GET /uploads/photos/...  →  {uploadDir}/photos/...
-    //    GET /uploads/avatars/... →  {uploadDir}/avatars/...
-    //    GET /uploads/points/...  →  {uploadDir}/points/...
-    routing {
-        staticFiles("/uploads", File(AppConfig.uploadDir))
+    if (initDatabase) {
+        DataBase.init(this)
     }
 
-    // 5. API-маршруты
     configureRouting()
 }

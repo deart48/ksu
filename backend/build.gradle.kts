@@ -1,3 +1,5 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.ktor)
@@ -11,27 +13,39 @@ application {
 }
 
 dependencies {
-    implementation("io.ktor:ktor-server-core-jvm")
-    implementation("io.ktor:ktor-server-netty")
-    implementation("io.ktor:ktor-server-content-negotiation-jvm:2.3.7")
-    implementation("io.ktor:ktor-serialization-kotlinx-json")
-    implementation("io.ktor:ktor-server-cors")
-    implementation("io.ktor:ktor-server-call-logging")
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.serialization.gson)
+    implementation(libs.ktor.server.auth)
+    implementation(libs.ktor.server.auth.jwt)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.server.cors)
+    implementation(libs.ktor.server.call.logging)
 
-    implementation("org.jetbrains.exposed:exposed-core:0.50.1")
-    implementation("org.jetbrains.exposed:exposed-dao:0.50.1")
-    implementation("org.jetbrains.exposed:exposed-jdbc:0.50.1")
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.dao)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.java.time)
 
-    implementation("mysql:mysql-connector-java:8.0.33")
-    implementation("ch.qos.logback:logback-classic:1.4.14")
-    implementation("org.mindrot:jbcrypt:0.4")
+    implementation(libs.postgresql)
+    implementation(libs.postgis.jdbc) {
+        // Use the unified org.postgresql:postgresql driver above
+        exclude(group = "org.postgresql", module = "postgresql")
+    }
+    implementation(libs.hikaricp)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
 
-    //implementation("org.jetbrains.exposed:exposed-java-time:0.50.1")
+    implementation(libs.jbcrypt)
+    implementation(libs.logback.classic)
 
-    implementation("io.ktor:ktor-serialization-gson-jvm:2.3.7")
-
-    implementation("org.jetbrains.exposed:exposed-java-time:0.44.1")
-
-
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.ktor.client.content.negotiation)
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.h2)
 }
 
+tasks.withType<ShadowJar> {
+    mergeServiceFiles()
+}

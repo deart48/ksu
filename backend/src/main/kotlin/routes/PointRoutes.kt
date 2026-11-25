@@ -1,79 +1,40 @@
 package routes
 
 import config.Security
-import dto.*
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.request.*
+import config.Validation
+import config.authenticatedUserId
+import config.requireUserId
+import dto.ApiResponse
+import io.ktor.server.auth.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import repository.PointRepository
 
 fun Route.pointRoutes() {
-
     route("/points") {
-
-        /**
-         * GET /points?questId=...
-         * Возвращает List<PointDto> напрямую
-         * ⚠️ Параметр называется questId (не quest_id)!
-         */
-        get {
-            val questId = call.request.queryParameters["questId"]
-
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-
-            val points = PointRepository.getPoints(questId, userId)
-
-            // ⚠️ Возвращаем список напрямую!
-            call.respond(points)
+        // Public catalog with optional JWT user progress
+        authenticate(Security.JWT_AUTH_NAME, optional = true) {
+            get {
+                val questId = call.request.queryParameters["questId"]?.takeIf { it.isNotBlank() }
+                val userId = call.authenticatedUserId()
+                val points = PointRepository.getPoints(questId, userId)
+                call.respond(points)
+            }
         }
 
-        /**
-         * GET /points/visible
-         * Возвращает List<PointDto> напрямую
-         */
-        get("/visible") {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-
-            if (userId == null) {
-                call.respond(emptyList<PointDto>())
-                return@get
+        authenticate(Security.JWT_AUTH_NAME) {
+            get("/visible") {
+                val userId = call.requireUserId()
+                val points = PointRepository.getVisiblePoints(userId)
+                call.respond(points)
             }
 
-            val points = PointRepository.getVisiblePoints(userId)
-
-            // ⚠️ Возвращаем список напрямую!
-            call.respond(points)
-        }
-
-        /**
-         * POST /points/{pointId}/visited/toggle
-         * Переключает посещение точки
-         * Возвращает ApiResponse<Unit>
-         */
-        post("/{pointId}/visited/toggle") {
-            val token = call.request.headers["Authorization"]
-                ?.removePrefix("Bearer ")
-            val userId = Security.getUserId(token)
-                ?: return@post call.respond(
-                    HttpStatusCode.Unauthorized,
-                    ApiResponse<Unit>(success = false, message = "Unauthorized")
-                )
-
-            val pointId = call.parameters["pointId"]
-                ?: return@post call.respond(
-                    HttpStatusCode.BadRequest,
-                    ApiResponse<Unit>(success = false, message = "pointId is required")
-                )
-
-            PointRepository.togglePointVisited(userId, pointId)
-
-            call.respond(ApiResponse<Unit>(success = true))
+            post("/{pointId}/visited/toggle") {
+                val userId = call.requireUserId()
+                val pointId = Validation.requirePointId(call.parameters["pointId"], "pointId")
+                val visited = PointRepository.togglePointVisited(userId, pointId)
+                call.respond(ApiResponse(success = true, data = mapOf("visited" to visited)))
+            }
         }
     }
 }
