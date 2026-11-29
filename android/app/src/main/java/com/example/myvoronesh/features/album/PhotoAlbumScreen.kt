@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,40 +40,38 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.ui.theme.Green
+import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.album.models.LocationPhotos
 import com.example.myvoronesh.features.album.models.Photo
 import kotlinx.coroutines.delay
+import org.koin.androidx.compose.koinViewModel
 
- @Composable
+@Composable
 fun PhotoAlbumScreen(
     onBackClick: () -> Unit,
-    viewModel: PhotoAlbumViewModel = viewModel(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: PhotoAlbumViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedPhoto by remember { mutableStateOf<Photo?>(null) }
-    val context = LocalContext.current
     var selectedPointId: String? by remember { mutableStateOf(null) }
     var photoToDelete: String? by remember { mutableStateOf(null) }
 
-    val photoPickerLauncher =
-        rememberLauncherForActivityResult<String, Uri?>(
-            contract = ActivityResultContracts.GetContent()
-        ) { resultUri ->
-            resultUri?.let { uri ->
-                selectedPointId?.let { pointId ->
-                    viewModel.uploadPhoto(uri, pointId)
-                }
+    val photoPickerLauncher = rememberLauncherForActivityResult<String, Uri?>(
+        contract = ActivityResultContracts.GetContent()
+    ) { resultUri ->
+        resultUri?.let { uri ->
+            selectedPointId?.let { pointId ->
+                viewModel.uploadPhoto(uri, pointId)
             }
-            selectedPointId = null
         }
-
-
+        selectedPointId = null
+    }
 
     LaunchedEffect(uiState.successMessage, uiState.error) {
         if (uiState.successMessage != null || uiState.error != null) {
@@ -94,10 +93,7 @@ fun PhotoAlbumScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            TopBar(
-                onBackClick = onBackClick,
-                totalPhotos = uiState.totalPhotos
-            )
+            TopBar(onBackClick = onBackClick)
 
             when {
                 uiState.isLoading -> {
@@ -118,16 +114,17 @@ fun PhotoAlbumScreen(
                             Text(text = "😕", fontSize = 48.sp)
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = uiState.error ?: "Ошибка",
+                                text = uiState.error ?: stringResource(R.string.common_unknown_error),
                                 color = Color.White,
-                                fontSize = 16.sp
+                                fontSize = 16.sp,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
                                 onClick = { viewModel.loadPhotos() },
                                 colors = ButtonDefaults.buttonColors(containerColor = Yelloww)
                             ) {
-                                Text("Повторить", color = Color.Black)
+                                Text(stringResource(R.string.common_retry), color = OnYellow)
                             }
                         }
                     }
@@ -163,9 +160,8 @@ fun PhotoAlbumScreen(
                                     photoPickerLauncher.launch("image/*")
                                 },
                                 isUploading = uiState.isUploading &&
-                                        selectedPointId == locationPhotos.pointId
+                                    selectedPointId == locationPhotos.pointId
                             )
-
                         }
                     }
                 }
@@ -181,7 +177,7 @@ fun PhotoAlbumScreen(
             ) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -189,7 +185,10 @@ fun PhotoAlbumScreen(
                     ) {
                         CircularProgressIndicator(color = Yelloww)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text("Загрузка фото...")
+                        Text(
+                            text = stringResource(R.string.point_uploading_photo),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -199,37 +198,34 @@ fun PhotoAlbumScreen(
     photoToDelete?.let { photoId ->
         AlertDialog(
             onDismissRequest = { photoToDelete = null },
-            title = { Text("Удалить фото?") },
-            text = { Text("Это действие нельзя отменить") },
+            title = { Text(stringResource(R.string.photo_delete_dialog_title)) },
+            text = { Text(stringResource(R.string.photo_delete_dialog_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         viewModel.deletePhoto(photoId)
                         photoToDelete = null
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Удалить")
+                    Text(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { photoToDelete = null }) {
-                    Text("Отмена")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
     }
 
     selectedPhoto?.let { photo ->
-
         var scale by remember { mutableStateOf(1f) }
         var offsetX by remember { mutableStateOf(0f) }
         var offsetY by remember { mutableStateOf(0f) }
 
         val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-
             val newScale = (scale * zoomChange).coerceIn(1f, 5f)
-
             if (newScale == 1f) {
                 offsetX = 0f
                 offsetY = 0f
@@ -237,7 +233,6 @@ fun PhotoAlbumScreen(
                 offsetX += panChange.x
                 offsetY += panChange.y
             }
-
             scale = newScale
         }
 
@@ -258,7 +253,6 @@ fun PhotoAlbumScreen(
                     .fillMaxSize()
                     .background(Color.Black)
             ) {
-
                 AsyncImage(
                     model = photo.imageUrl,
                     contentDescription = photo.description,
@@ -274,7 +268,6 @@ fun PhotoAlbumScreen(
                     contentScale = ContentScale.Fit
                 )
 
-
                 IconButton(
                     onClick = {
                         selectedPhoto = null
@@ -287,25 +280,19 @@ fun PhotoAlbumScreen(
                         .align(Alignment.TopStart)
                 ) {
                     Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Закрыть",
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.common_close),
                         tint = Color.White
                     )
                 }
             }
         }
     }
-
-
-
-
-
 }
 
 @Composable
 private fun TopBar(
-    onBackClick: () -> Unit,
-    totalPhotos: Int
+    onBackClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -323,14 +310,14 @@ private fun TopBar(
         ) {
             Icon(
                 imageVector = Icons.Default.ArrowBack,
-                contentDescription = "Назад",
+                contentDescription = stringResource(R.string.common_back),
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
             )
         }
 
         Text(
-            text = "Фотоальбом",
+            text = stringResource(R.string.album_title),
             color = Color.White,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
@@ -351,7 +338,9 @@ private fun LocationPhotoSection(
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -359,7 +348,7 @@ private fun LocationPhotoSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Yelloww.copy(alpha = 0.1f))
+                    .background(Yelloww.copy(alpha = 0.14f))
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
@@ -374,7 +363,7 @@ private fun LocationPhotoSection(
                             text = locationPhotos.locationName,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.Black,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontFamily = FontFamily(Font(R.font.first))
                         )
                     }
@@ -383,26 +372,26 @@ private fun LocationPhotoSection(
                         Text(
                             text = locationPhotos.questName,
                             fontSize = 14.sp,
-                            color = Color(0xFF4CAF50),
+                            color = Green,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = locationPhotos.date,
                             fontSize = 14.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = Yelloww.copy(alpha = 0.2f)
+                    color = Yelloww.copy(alpha = 0.28f)
                 ) {
                     Text(
                         text = locationPhotos.photos.size.toString(),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -422,7 +411,6 @@ private fun LocationPhotoSection(
                         onClick = { onPhotoClick(photo) },
                         onDelete = { onPhotoDelete(photo.id) }
                     )
-
                 }
 
                 item {
@@ -448,8 +436,7 @@ private fun PhotoItem(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .size(120.dp)
-            .clickable { onClick() }
-        ,
+            .clickable { onClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Box {
@@ -463,7 +450,6 @@ private fun PhotoItem(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
-
             } else if (photo.imageRes != 0) {
                 Image(
                     painter = painterResource(id = photo.imageRes),
@@ -494,7 +480,7 @@ private fun PhotoItem(
             ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Удалить",
+                    contentDescription = stringResource(R.string.common_delete),
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
@@ -513,8 +499,10 @@ private fun AddPhotoButton(
         modifier = Modifier
             .size(120.dp)
             .clickable(enabled = !isLoading) { onClick() },
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.5f)),
-        border = BorderStroke(2.dp, Yelloww.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        ),
+        border = BorderStroke(2.dp, Yelloww.copy(alpha = 0.6f))
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -526,7 +514,11 @@ private fun AddPhotoButton(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(text = "+", fontSize = 32.sp, color = Yelloww, fontWeight = FontWeight.Light)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = "Добавить", fontSize = 12.sp, color = Color.Gray)
+                    Text(
+                        text = stringResource(R.string.common_add),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -537,7 +529,9 @@ private fun AddPhotoButton(
 private fun EmptyPhotoState() {
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.95f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 40.dp)
@@ -551,16 +545,16 @@ private fun EmptyPhotoState() {
             Text(text = "📷", fontSize = 64.sp)
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Пока нет фотографий",
+                text = stringResource(R.string.album_empty_title),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color.Black
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Посещайте точки квестов и добавляйте фото",
+                text = stringResource(R.string.album_empty_subtitle),
                 fontSize = 14.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }

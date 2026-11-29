@@ -8,81 +8,88 @@ interface ApiService {
 
     // ===== Авторизация =====
 
-    @POST("auth/login")
+    @POST("api/v1/auth/login")
     suspend fun login(@Body request: LoginRequest): AuthResponse
 
-    @POST("auth/register")
+    @POST("api/v1/auth/register")
     suspend fun register(@Body request: RegisterRequest): AuthResponse
+
+    @POST("api/v1/auth/refresh")
+    suspend fun refreshToken(@Body request: RefreshTokenRequest): AuthResponse
+
+    @POST("api/v1/auth/logout")
+    suspend fun logout(@Body request: LogoutRequest = LogoutRequest()): ApiResponse<Any?>
 
     // ===== Профиль =====
 
-    @GET("profile")
+    @GET("api/v1/profile")
     suspend fun getProfile(): UserDto
 
-    @PUT("profile")
+    @PUT("api/v1/profile")
     suspend fun updateProfile(@Body request: UpdateProfileRequest): UserDto
 
     // ===== Аватарка =====
 
     @Multipart
-    @POST("profile/avatar")
+    @POST("api/v1/profile/avatar")
     suspend fun uploadAvatar(
         @Part avatar: MultipartBody.Part
     ): ApiResponse<AvatarUploadResponse>
 
-    @DELETE("profile/avatar")
-    suspend fun deleteAvatar(): ApiResponse<Any>
+    @DELETE("api/v1/profile/avatar")
+    suspend fun deleteAvatar(): ApiResponse<Any?>
 
     // ===== Квесты =====
 
-    @GET("quests")
+    @GET("api/v1/quests")
     suspend fun getQuests(): List<QuestDto>
 
-    @GET("quests/selected")
+    @GET("api/v1/quests/selected")
     suspend fun getSelectedQuests(): List<QuestDto>
 
-    @POST("quests/{questId}/toggle")
-    suspend fun toggleQuest(@Path("questId") questId: String): ApiResponse<Unit>
+    @POST("api/v1/quests/{questId}/toggle")
+    suspend fun toggleQuest(@Path("questId") questId: String): ApiResponse<Any?>
 
-    @PATCH("quests/{questId}/enabled")
+    @PATCH("api/v1/quests/{questId}/enabled")
     suspend fun setQuestEnabled(
         @Path("questId") questId: String,
         @Body request: SetQuestEnabledRequest
-    ): ApiResponse<Unit>
+    ): ApiResponse<Any?>
 
     // ===== Точки =====
 
-    @GET("points")
+    @GET("api/v1/points")
     suspend fun getPoints(@Query("questId") questId: String? = null): List<PointDto>
 
-    @GET("points/visible")
+    @GET("api/v1/points/visible")
     suspend fun getVisiblePoints(): List<PointDto>
 
-    @POST("points/{pointId}/visited/toggle")
-    suspend fun togglePointVisited(@Path("pointId") pointId: String): ApiResponse<Unit>
+    @POST("api/v1/points/{pointId}/visited/toggle")
+    suspend fun togglePointVisited(
+        @Path("pointId") pointId: String
+    ): ApiResponse<ToggleVisitedResponse>
 
     // ===== Фотографии =====
 
     @Multipart
-    @POST("photos")
+    @POST("api/v1/photos")
     suspend fun uploadPhoto(
         @Part("point_id") pointId: RequestBody,
         @Part("description") description: RequestBody,
         @Part photo: MultipartBody.Part
     ): ApiResponse<PhotoUploadResponse>
 
-    @GET("photos/point/{pointId}")
+    @GET("api/v1/photos/point/{pointId}")
     suspend fun getPointPhotos(@Path("pointId") pointId: String): ApiResponse<List<PhotoDto>>
 
-    @GET("photos/my")
+    @GET("api/v1/photos/my")
     suspend fun getMyPhotos(): ApiResponse<MyPhotosData>
 
-    @DELETE("photos/{photoId}")
-    suspend fun deletePhoto(@Path("photoId") photoId: String): ApiResponse<Any>
+    @DELETE("api/v1/photos/{photoId}")
+    suspend fun deletePhoto(@Path("photoId") photoId: String): ApiResponse<Any?>
 
     // ===== Статистика =====
 
-    @GET("stats")
+    @GET("api/v1/stats")
     suspend fun getStats(): ApiResponse<StatsDto>
 }
-

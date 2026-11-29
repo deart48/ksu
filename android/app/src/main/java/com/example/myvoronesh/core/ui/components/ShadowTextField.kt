@@ -3,7 +3,10 @@ package com.example.myvoronesh.core.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -18,12 +21,15 @@ fun ShadowTextField(
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     colors: TextFieldColors = TextFieldDefaults.colors(
-        focusedContainerColor = Color.White.copy(alpha = 0.9f),
-        unfocusedContainerColor = Color.White.copy(alpha = 0.9f),
+        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        cursorColor = MaterialTheme.colorScheme.primary,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
-        focusedLabelColor = Color.Gray,
-        unfocusedLabelColor = Color.Gray
+        focusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     ),
     visualTransformation: VisualTransformation = VisualTransformation.None,
     trailingIcon: @Composable (() -> Unit)? = null
@@ -46,6 +52,7 @@ fun ShadowTextField(
             colors = colors,
             visualTransformation = visualTransformation,
             trailingIcon = trailingIcon,
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
     }

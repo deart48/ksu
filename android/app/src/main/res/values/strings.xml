@@ -1,3 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MyVORONESH</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_back_arrow">← Back</string>
+    <string name="common_close">Close</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_add">Add</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_done">Done</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_error_prefix">Error: %1$s</string>
+    <string name="common_unknown_error">Unknown error</string>
+
+    <!-- Onboarding & Auth -->
+    <string name="onboarding_tagline">VORONESH:\nrediscover the city</string>
+    <string name="onboarding_register">Sign up</string>
+    <string name="onboarding_login">Log in</string>
+
+    <string name="login_title">Log in</string>
+    <string name="login_label_login">Enter login</string>
+    <string name="login_label_password">Enter password</string>
+    <string name="login_button">Log in</string>
+    <string name="login_loading">Loading…</string>
+    <string name="login_forgot_password">Forgot password?</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_error_enter_login">Enter your login</string>
+    <string name="auth_error_enter_password">Enter your password</string>
+    <string name="auth_error_password_min_length">Password must be at least 6 characters</string>
+    <string name="auth_error_login_failed">Sign-in error</string>
+    <string name="auth_error_register_failed">Registration error</string>
+    <string name="auth_error_http">Login error: %1$d</string>
+    <string name="auth_error_register_http">Registration error: %1$d</string>
+    <string name="auth_error_server">Server error: %1$d</string>
+    <string name="auth_error_network">Network error: %1$s</string>
+
+    <string name="register_title">Sign up</string>
+    <string name="register_label_login">Choose a login</string>
+    <string name="register_label_password">Choose a password</string>
+    <string name="register_button">Create account</string>
+    <string name="register_loading">Creating account…</string>
+
+    <string name="forgot_password_title">Password recovery</string>
+    <string name="forgot_password_subtitle">Enter your email to request password recovery instructions</string>
+    <string name="forgot_password_email_label">Enter email</string>
+    <string name="forgot_password_send">Send</string>
+    <string name="forgot_password_invalid_email">Enter a valid email address</string>
+    <string name="forgot_password_sent_message">If an account with email %1$s exists, recovery instructions will be sent. You can also contact support (@helpme).</string>
+    <string name="forgot_password_back_to_login">Back to log in</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_profile">Me</string>
+    <string name="nav_gallery">Photos</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_quests">Quests</string>
+    <string name="nav_goals">Goals</string>
+
+    <!-- Map & Points -->
+    <string name="map_quests_cd">Quests</string>
+    <string name="map_points_count">Points: %1$d</string>
+    <string name="point_address_unknown">Address not specified</string>
+    <string name="point_visited_label">Visited</string>
+    <string name="point_your_photos">Your photos</string>
+    <string name="point_photos_count">%1$d pcs</string>
+    <string name="point_uploading_photo">Uploading photo…</string>
+    <string name="point_photo_fullscreen_cd">Point photo</string>
+    <string name="photo_delete_dialog_title">Delete photo?</string>
+    <string name="photo_delete_dialog_message">This action cannot be undone</string>
+
+    <!-- Quests -->
+    <string name="quests_title">All quests</string>
+    <string name="quests_selected_cd">Selected</string>
+    <string name="quests_added_badge">ADDED</string>
+    <string name="quests_removed_badge">REMOVED</string>
+    <string name="quest_dialog_title">CHOOSE YOUR PATH</string>
+    <string name="quest_dialog_empty_title">No active quests</string>
+    <string name="quest_dialog_empty_subtitle">Select quests in the "Quests" section</string>
+    <string name="quest_dialog_go_to_quests">To quests</string>
+
+    <!-- Goals -->
+    <string name="goals_title">Goals</string>
+    <string name="goals_stat_quests">Quests</string>
+    <string name="goals_stat_points">Points</string>
+    <string name="goals_stat_photos">Photos</string>
+    <string name="goals_completed_label">Completed</string>
+    <string name="goals_progress_by_quests">Progress by quests</string>
+    <string name="goals_empty">No quest progress data yet</string>
+    <string name="goals_error_load">Failed to load statistics</string>
+    <string name="goals_error_with_reason">Failed to load statistics: %1$s</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_avatar_cd">Avatar</string>
+    <string name="profile_avatar_hint">Tap photo to change</string>
+    <string name="profile_default_name">User</string>
+    <string name="profile_birth_date">Birth date</string>
+    <string name="profile_email">Email</string>
+    <string name="profile_empty_title">Complete your profile</string>
+    <string name="profile_empty_subtitle">Tap the pencil icon in the top corner</string>
+    <string name="profile_dark_theme">Dark theme</string>
+    <string name="profile_help_title">Need help?</string>
+    <string name="profile_help_contact">Telegram: @helpme</string>
+    <string name="profile_logout">LOG OUT</string>
+    <string name="profile_error_load">Failed to load profile: %1$s</string>
+    <string name="profile_error_read_file">Could not read selected file</string>
+    <string name="profile_error_upload_avatar">Failed to upload avatar</string>
+    <string name="profile_avatar_updated">Avatar updated!</string>
+    <string name="profile_saved">Profile saved!</string>
+    <string name="profile_error_save">Failed to save profile: %1$s</string>
+
+    <!-- Edit Profile Dialog -->
+    <string name="edit_profile_title">Edit profile</string>
+    <string name="edit_profile_name_label">Name *</string>
+    <string name="edit_profile_name_placeholder">Enter name</string>
+    <string name="edit_profile_name_required">Name is required</string>
+    <string name="edit_profile_birth_date_label">Birth date</string>
+    <string name="edit_profile_birth_date_placeholder">dd.MM.yyyy</string>
+    <string name="edit_profile_birth_date_incomplete">Enter full date</string>
+    <string name="edit_profile_birth_date_invalid">Invalid date</string>
+    <string name="edit_profile_email_label">Email</string>
+    <string name="edit_profile_email_placeholder">example@mail.com</string>
+
+    <!-- Photo Album -->
+    <string name="album_title">Photo album</string>
+    <string name="album_empty_title">No photos yet</string>
+    <string name="album_empty_subtitle">Visit quest points and add photos</string>
+    <string name="album_photo_uploaded">Photo uploaded</string>
+    <string name="album_photo_deleted">Photo deleted</string>
+    <string name="album_error_upload">Photo upload failed</string>
+    <string name="album_error_load">Failed to load photos</string>
+    <string name="album_error_delete">Failed to delete photo</string>
 </resources>

@@ -1,15 +1,15 @@
 package com.example.myvoronesh.features.quests
 
-import android.content.Context
 import com.example.myvoronesh.R
-import com.example.myvoronesh.data.remote.ApiClient
+import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.SetQuestEnabledRequest
-
 import com.example.myvoronesh.features.quests.models.Quest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-object QuestsRepository {
+class QuestsRepository(
+    private val apiService: ApiService
+) {
 
     private val _allQuests = MutableStateFlow<List<Quest>>(emptyList())
     val allQuests: StateFlow<List<Quest>> = _allQuests
@@ -17,21 +17,10 @@ object QuestsRepository {
     private val _selectedQuestIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedQuestIds: StateFlow<Set<String>> = _selectedQuestIds
 
-    private var isInitialized = false
-
-    fun init(context: Context) {
-        if (!isInitialized) {
-            ApiClient.init(context)
-            isInitialized = true
-        }
-    }
-
     suspend fun loadQuests() {
         try {
-            // getQuests() возвращает List<QuestDto> напрямую
-            val questDtos = ApiClient.apiService.getQuests()
+            val questDtos = apiService.getQuests()
 
-            // Преобразуем в Quest
             _allQuests.value = questDtos.map { dto ->
                 Quest(
                     id = dto.id,
@@ -41,15 +30,15 @@ object QuestsRepository {
                 )
             }
 
-            // Выбираем отмеченные квесты (isSelected == 1)
             _selectedQuestIds.value = questDtos
                 .filter { it.isSelected == 1 }
                 .map { it.id }
                 .toSet()
-
         } catch (e: Exception) {
             e.printStackTrace()
-            loadLocalQuests()
+            if (_allQuests.value.isEmpty()) {
+                loadLocalQuests()
+            }
         }
     }
 
@@ -78,28 +67,12 @@ object QuestsRepository {
 
     suspend fun toggleQuestSelection(questId: String) {
         try {
-            // Передаём только ID через URL, без ToggleQuestRequest
-            val response = ApiClient.apiService.toggleQuest(questId)
-
-            // Поскольку toggleQuest возвращает ApiResponse<Unit>,
-            // предполагаем, что response — это ApiResponse с success
+            val response = apiService.toggleQuest(questId)
             if (response.success) {
-                // Но!ApiResponse<Unit> не содержит данных о is_selected!
-                // → Значит, вы не можете получить `is_selected` из ответа.
-
-                // ❗ Здесь логическая проблема: если бэкенд не возвращает состояние,
-                // вы не знаете, включён квест или выключен.
-
-                // Обычно в таких случаях делают:
-                // - либо возвращают новое состояние в ответе,
-                // - либо просто перезагружают список квестов после toggle.
-
-                // Решение: перезагрузите квесты
                 loadQuests()
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            // Локальное переключение
             val current = _selectedQuestIds.value
             _selectedQuestIds.value = if (questId in current) {
                 current - questId
@@ -115,7 +88,7 @@ object QuestsRepository {
 
     suspend fun setQuestEnabled(questId: String, enabled: Boolean) {
         try {
-            ApiClient.apiService.setQuestEnabled(
+            apiService.setQuestEnabled(
                 questId = questId,
                 request = SetQuestEnabledRequest(enabled = enabled)
             )
@@ -125,12 +98,6 @@ object QuestsRepository {
 
         _allQuests.value = _allQuests.value.map { quest ->
             if (quest.id == questId) quest.copy(isEnabled = enabled) else quest
-        }
-    }
-
-    fun getQuestsForDialog(): List<Quest> {
-        return _allQuests.value.filter { quest ->
-            _selectedQuestIds.value.contains(quest.id)
         }
     }
 

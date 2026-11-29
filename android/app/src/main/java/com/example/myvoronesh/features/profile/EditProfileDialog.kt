@@ -5,32 +5,29 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.profile.models.Profile
-import com.example.myvoronesh.profile.components.DateVisualTransformation
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.example.myvoronesh.core.ui.theme.Purple40
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
@@ -44,7 +41,6 @@ fun EditProfileDialog(
         mutableStateOf(currentProfile.name)
     }
 
-    // Изменено: используем TextFieldValue вместо String
     var birthDate by remember(currentProfile.birthDate) {
         mutableStateOf(
             TextFieldValue(
@@ -61,13 +57,27 @@ fun EditProfileDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     var birthDateError by remember { mutableStateOf<String?>(null) }
 
+    val nameRequiredMsg = stringResource(R.string.edit_profile_name_required)
+    val incompleteDateMsg = stringResource(R.string.edit_profile_birth_date_incomplete)
+    val invalidDateMsg = stringResource(R.string.edit_profile_birth_date_invalid)
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        cursorColor = MaterialTheme.colorScheme.primary
+    )
+
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(4.dp, Yelloww),
             modifier = Modifier
                 .fillMaxWidth()
@@ -81,50 +91,39 @@ fun EditProfileDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Редактировать профиль",
+                    text = stringResource(R.string.edit_profile_title),
                     fontFamily = FontFamily(Font(R.font.first)),
-                    color = Color.Black,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
 
-                // Имя
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
                         name = it
                         nameError = null
                     },
-                    label = { Text("Имя *") },
-                    placeholder = { Text("Введите имя") },
+                    label = { Text(stringResource(R.string.edit_profile_name_label)) },
+                    placeholder = { Text(stringResource(R.string.edit_profile_name_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving,
                     isError = nameError != null,
-                    supportingText = nameError?.let { { Text(it, color = Color.Red) } },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Purple40,
-                        focusedLabelColor = Purple40,
-                        cursorColor = Purple40
-                    ),
+                    supportingText = nameError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                    colors = fieldColors,
                     singleLine = true
                 )
 
-                // Дата рождения (исправленная версия)
                 OutlinedTextField(
                     value = birthDate,
                     onValueChange = { newValue ->
-                        // Извлекаем только цифры (максимум 8)
                         val digits = newValue.text.filter { it.isDigit() }.take(8)
-
-                        // Форматируем с точками
                         val formatted = formatDateInput(digits)
-
-                        // Вычисляем правильную позицию курсора
                         val cursorPosition = when {
                             digits.length <= 2 -> digits.length
-                            digits.length <= 4 -> digits.length + 1  // +1 точка
-                            else -> digits.length + 2                 // +2 точки
+                            digits.length <= 4 -> digits.length + 1
+                            else -> digits.length + 2
                         }.coerceAtMost(formatted.length)
 
                         birthDate = TextFieldValue(
@@ -134,13 +133,13 @@ fun EditProfileDialog(
 
                         birthDateError = when {
                             formatted.isBlank() -> null
-                            formatted.length < 10 -> "Введите дату полностью"
-                            !isValidBirthDate(formatted) -> "Некорректная дата"
+                            formatted.length < 10 -> incompleteDateMsg
+                            !isValidBirthDate(formatted) -> invalidDateMsg
                             else -> null
                         }
                     },
-                    label = { Text("Дата рождения") },
-                    placeholder = { Text("дд.ММ.гггг") },
+                    label = { Text(stringResource(R.string.edit_profile_birth_date_label)) },
+                    placeholder = { Text(stringResource(R.string.edit_profile_birth_date_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving,
                     singleLine = true,
@@ -148,33 +147,23 @@ fun EditProfileDialog(
                         keyboardType = KeyboardType.Number
                     ),
                     isError = birthDateError != null,
-                    supportingText = birthDateError?.let { { Text(it, color = Color.Red) } },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Purple40,
-                        focusedLabelColor = Purple40,
-                        cursorColor = Purple40
-                    )
+                    supportingText = birthDateError?.let { { Text(it, color = MaterialTheme.colorScheme.error) } },
+                    colors = fieldColors
                 )
 
-                // Email
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("Email") },
-                    placeholder = { Text("example@mail.com") },
+                    label = { Text(stringResource(R.string.edit_profile_email_label)) },
+                    placeholder = { Text(stringResource(R.string.edit_profile_email_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSaving,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Purple40,
-                        focusedLabelColor = Purple40,
-                        cursorColor = Purple40
-                    ),
+                    colors = fieldColors,
                     singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Кнопки
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -185,22 +174,25 @@ fun EditProfileDialog(
                             .weight(1f)
                             .height(48.dp),
                         enabled = !isSaving,
-                        border = BorderStroke(1.dp, Color.Gray),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Отмена", color = Color.Gray)
+                        Text(
+                            text = stringResource(R.string.common_cancel),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     Button(
                         onClick = {
                             if (name.trim().isEmpty()) {
-                                nameError = "Имя обязательно"
+                                nameError = nameRequiredMsg
                                 return@Button
                             }
 
                             onSave(
                                 name.trim(),
-                                birthDate.text.trim(),  // Изменено: .text для получения строки
+                                birthDate.text.trim(),
                                 email.trim()
                             )
                         },
@@ -213,15 +205,15 @@ fun EditProfileDialog(
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
-                                color = Color.Black,
+                                color = OnYellow,
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Text(
-                                "Сохранить",
+                                text = stringResource(R.string.common_save),
                                 fontFamily = FontFamily(Font(R.font.first)),
-                                color = Color.Black
+                                color = OnYellow
                             )
                         }
                     }
@@ -248,9 +240,8 @@ fun isValidBirthDate(value: String): Boolean {
         val date = LocalDate.parse(value, formatter)
 
         date.isBefore(LocalDate.now()) &&
-                date.isAfter(LocalDate.of(1900, 1, 1))
-    } catch (e: Exception) {
+            date.isAfter(LocalDate.of(1900, 1, 1))
+    } catch (_: Exception) {
         false
     }
 }
-

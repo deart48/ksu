@@ -10,8 +10,17 @@ fun QuestProgressDto.toGoal(): Goal {
         name = title,
         completed = completed,
         total = total,
-        color = Color(
-            android.graphics.Color.parseColor(color ?: "#CCCCCC")
-        )
+        color = parseHexColor(color)
     )
+}
+
+internal fun parseHexColor(hex: String?, fallback: Color = Color(0xFFCCCCCC)): Color {
+    if (hex.isNullOrBlank()) return fallback
+    val clean = hex.trim().removePrefix("#")
+    val argb = when (clean.length) {
+        6 -> clean.toLongOrNull(16)?.or(0xFF000000L)
+        8 -> clean.toLongOrNull(16)
+        else -> null
+    } ?: return fallback
+    return Color(argb)
 }

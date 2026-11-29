@@ -1,27 +1,29 @@
 package com.example.myvoronesh.features.profile
 
-import android.app.Application
+import android.content.Context
 import android.net.Uri
-import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myvoronesh.data.remote.ApiClient
+import com.example.myvoronesh.R
+import com.example.myvoronesh.core.resources.StringProvider
+import com.example.myvoronesh.core.ui.theme.ThemeManager
+import com.example.myvoronesh.data.remote.ApiService
+import com.example.myvoronesh.data.remote.LogoutRequest
+import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.TokenManager
 import com.example.myvoronesh.data.remote.UpdateProfileRequest
 import com.example.myvoronesh.features.profile.models.Profile
 import com.example.myvoronesh.profile.utils.normalizeBirthDateFromApi
 import com.example.myvoronesh.profile.utils.normalizeBirthDateToApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.FileOutputStream
 
@@ -35,22 +37,29 @@ data class ProfileUiState(
     val successMessage: String? = null
 )
 
-class ProfileViewModel(application: Application) : AndroidViewModel(application) {
+class ProfileViewModel(
+    private val context: Context,
+    private val apiService: ApiService,
+    private val tokenManager: TokenManager,
+    private val themeManager: ThemeManager,
+    private val stringProvider: StringProvider
+) : ViewModel() {
 
+    private val appContext = context.applicationContext
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
-    private val tokenManager = TokenManager.getInstance(application)
-    private val context = application.applicationContext
+    val isDarkTheme: Boolean
+        get() = themeManager.isDarkTheme
 
     init {
-        ApiClient.init(application)
         loadProfile()
     }
 
-    // =========================
-// ЗАГРУЗКА ПРОФИЛЯ
-// =========================
+    fun toggleDarkTheme() {
+        themeManager.toggle()
+    }
+
     fun loadProfile() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -59,8 +68,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             )
 
             try {
-                // 🔹 Ktor возвращает UserDto напрямую
-                val user = ApiClient.apiService.getProfile()
+                val user = apiService.getProfile()
 
                 _uiState.value = _uiState.value.copy(
                     profile = Profile(
@@ -68,24 +76,22 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         birthDate = normalizeBirthDateFromApi(user.birthDate ?: ""),
                         email = user.email ?: "",
                         avatarUrl = user.avatarUrl,
-                        avatarFullUrl = user.avatarFullUrl
+                        avatarFullUrl = MediaUrlResolver.resolve(user.avatarFullUrl, user.avatarUrl)
                     ),
                     isLoading = false
                 )
-
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = "Ошибка загрузки профиля: ${e.message}"
+                    error = stringProvider.getString(
+                        R.string.profile_error_load,
+                        e.message ?: stringProvider.getString(R.string.common_unknown_error)
+                    )
                 )
             }
         }
     }
 
-    // =========================
-// ЗАГРУЗКА АВАТАРКИ
-// (пока оставляем как есть)
-// =========================
     fun uploadAvatar(imageUri: Uri) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -93,75 +99,81 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 error = null
             )
 
+            var tempFile: File? = null
             try {
-                val tempFile = createTempFileFromUri(imageUri)
-                    ?: run {
-                        _uiState.value = _uiState.value.copy(
-                            isUploadingAvatar = false,
-                            error = "Не удалось прочитать файл"
-                        )
-                        return@launch
-                    }
+                tempFile = createTempFileFromUri(imageUri)
+                if (tempFile == null) {
+                    _uiState.value = _uiState.value.copy(
+                        isUploadingAvatar = false,
+                        error = stringProvider.getString(R.string.profile_error_read_file)
+                    )
+                    return@launch
+                }
 
-                val requestFile =
-                    tempFile.asRequestBody("image/*".toMediaTypeOrNull())
-                val avatarPart =
-                    MultipartBody.Part.createFormData("avatar", tempFile.name, requestFile)
+                val requestFile = tempFile.asRequestBody("image/*".toMediaTypeOrNull())
+                val avatarPart = MultipartBody.Part.createFormData("avatar", tempFile.name, requestFile)
 
-                val response = ApiClient.apiService.uploadAvatar(
-                    avatar = avatarPart
-                )
-
-                tempFile.delete()
+                val response = apiService.uploadAvatar(avatar = avatarPart)
 
                 if (response.success && response.data != null) {
                     _uiState.value = _uiState.value.copy(
                         profile = _uiState.value.profile.copy(
                             avatarUrl = response.data.avatarUrl,
-                            avatarFullUrl = response.data.fullUrl
+                            avatarFullUrl = MediaUrlResolver.resolve(
+                                response.data.fullUrl,
+                                response.data.avatarUrl
+                            )
                         ),
                         isUploadingAvatar = false,
-                        successMessage = "Аватарка обновлена!"
+                        successMessage = stringProvider.getString(R.string.profile_avatar_updated)
                     )
                 } else {
                     _uiState.value = _uiState.value.copy(
                         isUploadingAvatar = false,
-                        error = response.message ?: "Ошибка загрузки аватарки"
+                        error = response.message ?: stringProvider.getString(R.string.profile_error_upload_avatar)
                     )
                 }
-
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isUploadingAvatar = false,
-                    error = "Ошибка: ${e.message}"
+                    error = stringProvider.getString(
+                        R.string.common_error_prefix,
+                        e.message ?: stringProvider.getString(R.string.common_unknown_error)
+                    )
                 )
+            } finally {
+                tempFile?.delete()
             }
         }
     }
 
-    private fun createTempFileFromUri(uri: Uri): File? {
-        return try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-            val mimeType = context.contentResolver.getType(uri)
+    private suspend fun createTempFileFromUri(uri: Uri): File? = withContext(Dispatchers.IO) {
+        try {
+            val mimeType = appContext.contentResolver.getType(uri)
             val extension = when (mimeType) {
                 "image/png" -> "png"
                 "image/webp" -> "webp"
                 else -> "jpg"
             }
-            val tempFile = File.createTempFile("avatar_", ".$extension", context.cacheDir)
-            FileOutputStream(tempFile).use { output ->
-                inputStream.copyTo(output)
+            val tempFile = File.createTempFile("avatar_", ".$extension", appContext.cacheDir)
+            val copied = appContext.contentResolver.openInputStream(uri)?.use { inputStream ->
+                FileOutputStream(tempFile).use { output ->
+                    inputStream.copyTo(output)
+                }
+                true
+            } ?: false
+
+            if (copied) {
+                tempFile
+            } else {
+                tempFile.delete()
+                null
             }
-            inputStream.close()
-            tempFile
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
 
-    // =========================
-// РЕДАКТИРОВАНИЕ ПРОФИЛЯ
-// =========================
     fun updateProfile(name: String, birthDate: String, email: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -171,18 +183,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             )
 
             try {
-                val updatedUser = ApiClient.apiService.updateProfile(
+                val updatedUser = apiService.updateProfile(
                     UpdateProfileRequest(
                         name = name.trim(),
                         email = email.trim().ifBlank { null },
                         birthDate = birthDate
                             .trim()
                             .ifBlank { null }
-                            ?.let { normalizeBirthDateToApi(it) } // dd.MM.yyyy → yyyy-MM-dd
+                            ?.let { normalizeBirthDateToApi(it) }
                     )
                 )
 
-                // ✅ success НЕ НУЖЕН — если пришёл UserDto, значит всё ок
                 _uiState.value = _uiState.value.copy(
                     profile = _uiState.value.profile.copy(
                         name = updatedUser.name,
@@ -191,27 +202,23 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     ),
                     showEditDialog = false,
                     isSaving = false,
-                    successMessage = "Профиль сохранён!"
+                    successMessage = stringProvider.getString(R.string.profile_saved)
                 )
 
-                // Обновляем имя в токене
                 tokenManager.userName = updatedUser.name
-
+                tokenManager.userEmail = updatedUser.email
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
-                    error = "Ошибка сохранения: ${e.message}"
+                    error = stringProvider.getString(
+                        R.string.profile_error_save,
+                        e.message ?: stringProvider.getString(R.string.common_unknown_error)
+                    )
                 )
             }
         }
     }
 
-
-
-
-    // =========================
-// UI-ВСПОМОГАТЕЛЬНОЕ
-// =========================
     fun showEditDialog() {
         _uiState.value = _uiState.value.copy(showEditDialog = true)
     }
@@ -228,7 +235,13 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun logout(onLogout: () -> Unit) {
-        tokenManager.clear()
-        onLogout()
+        val refreshToken = tokenManager.refreshToken
+        viewModelScope.launch {
+            runCatching {
+                apiService.logout(LogoutRequest(refreshToken = refreshToken))
+            }
+            tokenManager.clear()
+            onLogout()
+        }
     }
 }

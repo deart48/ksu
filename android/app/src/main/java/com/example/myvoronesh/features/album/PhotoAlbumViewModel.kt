@@ -1,13 +1,13 @@
 package com.example.myvoronesh.features.album
 
-import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.myvoronesh.R
+import com.example.myvoronesh.core.resources.StringProvider
+import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.features.album.models.LocationPhotos
 import com.example.myvoronesh.features.album.models.Photo
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,21 +22,17 @@ data class PhotoAlbumUiState(
     val successMessage: String? = null
 )
 
-class PhotoAlbumViewModel(application: Application) :
-    AndroidViewModel(application) {
-
-    init {
-        viewModelScope.launch {
-            delay(16)
-            loadPhotos()
-        }
-    }
-
-
-    private val repository = PhotoRepository(application)
+class PhotoAlbumViewModel(
+    private val repository: PhotoRepository,
+    private val stringProvider: StringProvider
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PhotoAlbumUiState())
     val uiState: StateFlow<PhotoAlbumUiState> = _uiState.asStateFlow()
+
+    init {
+        loadPhotos()
+    }
 
     fun loadPhotos() {
         viewModelScope.launch {
@@ -53,7 +49,7 @@ class PhotoAlbumViewModel(application: Application) :
                             photos = dto.photos.map { p ->
                                 Photo(
                                     id = p.id,
-                                    imageUrl = p.fullUrl,
+                                    imageUrl = MediaUrlResolver.resolve(p.fullUrl, p.photoUrl),
                                     description = p.description ?: ""
                                 )
                             }
@@ -69,7 +65,7 @@ class PhotoAlbumViewModel(application: Application) :
                 .onFailure {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        error = it.message
+                        error = it.message ?: stringProvider.getString(R.string.album_error_load)
                     )
                 }
         }
@@ -84,13 +80,13 @@ class PhotoAlbumViewModel(application: Application) :
                     loadPhotos()
                     _uiState.value = _uiState.value.copy(
                         isUploading = false,
-                        successMessage = "Фото загружено"
+                        successMessage = stringProvider.getString(R.string.album_photo_uploaded)
                     )
                 }
                 .onFailure {
                     _uiState.value = _uiState.value.copy(
                         isUploading = false,
-                        error = it.message
+                        error = it.message ?: stringProvider.getString(R.string.album_error_upload)
                     )
                 }
         }
@@ -102,19 +98,18 @@ class PhotoAlbumViewModel(application: Application) :
                 .onSuccess {
                     loadPhotos()
                     _uiState.value = _uiState.value.copy(
-                        successMessage = "Фото удалено"
+                        successMessage = stringProvider.getString(R.string.album_photo_deleted)
                     )
                 }
                 .onFailure {
                     _uiState.value = _uiState.value.copy(
-                        error = it.message
+                        error = it.message ?: stringProvider.getString(R.string.album_error_delete)
                     )
                 }
         }
     }
 
     fun clearMessages() {
-        _uiState.value =
-            _uiState.value.copy(error = null, successMessage = null)
+        _uiState.value = _uiState.value.copy(error = null, successMessage = null)
     }
 }

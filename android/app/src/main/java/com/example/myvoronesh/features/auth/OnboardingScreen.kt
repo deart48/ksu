@@ -1,17 +1,17 @@
 package com.example.myvoronesh.features.auth
 
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -50,7 +50,7 @@ fun OnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "ВОРОНЕЖ:\nоткрой город заново",
+                text = stringResource(R.string.onboarding_tagline),
                 style = TextStyle(
                     fontSize = 36.sp,
                     color = Yelloww,
@@ -64,7 +64,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(64.dp))
 
             ShadowButton(
-                text = "Авторизация",
+                text = stringResource(R.string.onboarding_register),
                 onClick = onRegisterClick,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -73,7 +73,7 @@ fun OnboardingScreen(
             )
 
             ShadowButton(
-                text = "Вход",
+                text = stringResource(R.string.onboarding_login),
                 onClick = onLoginClick,
                 modifier = Modifier
                     .fillMaxWidth()

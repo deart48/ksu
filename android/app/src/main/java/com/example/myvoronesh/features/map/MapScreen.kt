@@ -3,54 +3,41 @@ package com.example.myvoronesh.features.map
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.album.PhotoAlbumScreen
 import com.example.myvoronesh.features.goals.GoalsScreen
 import com.example.myvoronesh.features.map.components.MapContent
+import com.example.myvoronesh.features.map.components.PointBottomSheet
 import com.example.myvoronesh.features.profile.ProfileScreen
 import com.example.myvoronesh.features.quests.EmptyQuestsDialog
-import com.example.myvoronesh.features.quests.QuestsScreen
 import com.example.myvoronesh.features.quests.QuestDialog
+import com.example.myvoronesh.features.quests.QuestsScreen
 import com.example.myvoronesh.features.quests.QuestsViewModel
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.myvoronesh.features.map.components.PointBottomSheet
-
+import org.koin.androidx.compose.koinViewModel
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun MapScreen(
-    viewModel: MapViewModel = viewModel(),
-    questsViewModel: QuestsViewModel = viewModel(),
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: MapViewModel = koinViewModel(),
+    questsViewModel: QuestsViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val questsForDialog by questsViewModel.questsForDialog.collectAsStateWithLifecycle()
@@ -129,7 +116,7 @@ fun MapScreen(
         }
 
         BottomAppBar(
-            containerColor = Color.White.copy(alpha = 1f),
+            containerColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Row(
@@ -142,7 +129,7 @@ fun MapScreen(
             ) {
                 NavButtonLeft(
                     iconRes = R.drawable.account,
-                    label = "Я",
+                    label = stringResource(R.string.nav_profile),
                     isSelected = uiState.selectedScreen == BottomNavScreen.PROFILE,
                     onClick = {
                         viewModel.selectScreen(BottomNavScreen.PROFILE)
@@ -150,7 +137,7 @@ fun MapScreen(
                 )
                 NavButtonLeft(
                     iconRes = R.drawable.mapp,
-                    label = "Фото",
+                    label = stringResource(R.string.nav_gallery),
                     isSelected = uiState.selectedScreen == BottomNavScreen.GALLERY,
                     onClick = {
                         viewModel.selectScreen(BottomNavScreen.GALLERY)
@@ -158,15 +145,15 @@ fun MapScreen(
                 )
                 NavButtonFalse(
                     iconRes = R.drawable.map,
-                    contentDescription = "Home",
+                    contentDescription = stringResource(R.string.nav_map),
                     isSelected = uiState.selectedScreen == BottomNavScreen.MAP,
                     onClick = {
                         viewModel.selectScreen(BottomNavScreen.MAP)
                     }
                 )
-                NavButtonRight (
+                NavButtonRight(
                     iconRes = R.drawable.photo,
-                    label = "Квесты",
+                    label = stringResource(R.string.nav_quests),
                     isSelected = uiState.selectedScreen == BottomNavScreen.QUESTS,
                     onClick = {
                         viewModel.selectScreen(BottomNavScreen.QUESTS)
@@ -174,7 +161,7 @@ fun MapScreen(
                 )
                 NavButtonRight(
                     iconRes = R.drawable.trophy,
-                    label = "Цели",
+                    label = stringResource(R.string.nav_goals),
                     isSelected = uiState.selectedScreen == BottomNavScreen.GOALS,
                     onClick = {
                         viewModel.selectScreen(BottomNavScreen.GOALS)
@@ -183,6 +170,7 @@ fun MapScreen(
             }
         }
     }
+
     uiState.selectedPoint?.let { point ->
         PointBottomSheet(
             point = point,
@@ -201,8 +189,8 @@ private fun NavButtonRight(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (isSelected) Yelloww else Color.White
-    val textColor = if (isSelected) Color.Black else Color.Gray
+    val backgroundColor = if (isSelected) Yelloww else MaterialTheme.colorScheme.surface
+    val textColor = if (isSelected) OnYellow else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = Modifier
@@ -234,6 +222,7 @@ private fun NavButtonRight(
         }
     }
 }
+
 @Composable
 private fun NavButtonLeft(
     iconRes: Int,
@@ -241,8 +230,8 @@ private fun NavButtonLeft(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (isSelected) Yelloww else Color.White
-    val textColor = if (isSelected) Color.Black else Color.Gray
+    val backgroundColor = if (isSelected) Yelloww else MaterialTheme.colorScheme.surface
+    val textColor = if (isSelected) OnYellow else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = Modifier
@@ -257,7 +246,6 @@ private fun NavButtonLeft(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-
             if (isSelected) {
                 Text(
                     text = label,
@@ -275,22 +263,23 @@ private fun NavButtonLeft(
         }
     }
 }
+
 @Composable
 private fun NavButtonFalse(
     iconRes: Int,
-    contentDescription: String, // оставляем для accessibility
+    contentDescription: String,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (isSelected) Yelloww else Color.White
-    val contentColor = if (isSelected) Color.Black else Color.Gray
+    val backgroundColor = if (isSelected) Yelloww else MaterialTheme.colorScheme.surface
+    val contentColor = if (isSelected) OnYellow else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
             .background(backgroundColor)
             .clickable(onClick = onClick)
-            .size(48.dp), // фиксированный размер для иконки-кнопки (по желанию)
+            .size(48.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(

@@ -1,8 +1,7 @@
 package com.example.myvoronesh.features.map
 
-import android.app.Application
 import android.util.Log
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.QuestsRepository
@@ -22,14 +21,15 @@ data class MapUiState(
     val selectedPoint: QuestPoint? = null
 )
 
-class MapViewModel(application: Application) : AndroidViewModel(application) {
+class MapViewModel(
+    private val mapRepository: MapRepository,
+    private val questsRepository: QuestsRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MapUiState())
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
 
     init {
-        MapRepository.init(application)
-        QuestsRepository.init(application)
         loadQuestPoints()
         observeActiveQuests()
     }
@@ -38,7 +38,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
 
-            MapRepository.getQuestPoints().collect { points ->
+            mapRepository.getQuestPoints().collect { points ->
                 _uiState.update {
                     it.copy(
                         questPoints = points,
@@ -53,8 +53,8 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeActiveQuests() {
         viewModelScope.launch {
             combine(
-                QuestsRepository.allQuests,
-                QuestsRepository.selectedQuestIds
+                questsRepository.allQuests,
+                questsRepository.selectedQuestIds
             ) { quests, selectedIds ->
                 quests.filter { quest ->
                     selectedIds.contains(quest.id) && quest.isEnabled
@@ -67,14 +67,12 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updateVisiblePoints() {
         viewModelScope.launch {
-            // Пробуем загрузить с сервера
-            val serverPoints = MapRepository.getVisiblePoints()
+            val serverPoints = mapRepository.getVisiblePoints()
 
             if (serverPoints.isNotEmpty()) {
                 _uiState.update { state -> state.copy(visiblePoints = serverPoints) }
             } else {
-                // Локальная фильтрация
-                val activeQuestIds = QuestsRepository.getActiveQuestIds()
+                val activeQuestIds = questsRepository.getActiveQuestIds()
                 _uiState.update { state ->
                     state.copy(
                         visiblePoints = state.questPoints.filter { point ->
@@ -88,7 +86,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleVisited(pointId: String, visited: Boolean) {
         viewModelScope.launch {
-            MapRepository.togglePointVisited(pointId, visited)
+            mapRepository.togglePointVisited(pointId)
 
             _uiState.update { state ->
                 state.copy(
@@ -113,20 +111,14 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     fun onPointClick(point: QuestPoint) {
         Log.d("MapViewModel", "Point clicked: ${point.title}")
 
-        // 👇 Ищем АКТУАЛЬНУЮ версию точки в обновлённом списке
         val actualPoint = _uiState.value.visiblePoints.find { it.id == point.id }
             ?: _uiState.value.questPoints.find { it.id == point.id }
-            ?: point  // fallback если не нашли
-
-        Log.d("MapViewModel", "Actual visited status: ${actualPoint.visited}")
+            ?: point
 
         _uiState.update { it.copy(selectedPoint = actualPoint) }
     }
 
     fun dismissBottomSheet() {
-        Log.d("MapViewModel", "Dismissing bottom sheet")
         _uiState.update { it.copy(selectedPoint = null) }
     }
-
-
 }

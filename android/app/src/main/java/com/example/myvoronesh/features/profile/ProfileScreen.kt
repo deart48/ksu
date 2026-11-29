@@ -5,16 +5,22 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -29,25 +36,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.ui.theme.LinkBlueDark
+import com.example.myvoronesh.core.ui.theme.LinkBlueLight
+import com.example.myvoronesh.core.ui.theme.ThemeManager
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.profile.utils.formatBirthDate
-
-
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun ProfileScreen(
     onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onLogoutClick: () -> Unit = {},
-    viewModel: ProfileViewModel = viewModel(),
-    modifier: Modifier = Modifier
+    viewModel: ProfileViewModel = koinViewModel(),
+    themeManager: ThemeManager = koinInject()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val linkColor = if (themeManager.isDarkTheme) LinkBlueDark else LinkBlueLight
 
     val avatarPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -77,7 +88,6 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Шапка
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -94,14 +104,14 @@ fun ProfileScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ArrowBack,
-                        contentDescription = "Назад",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
                 }
 
                 Text(
-                    text = "Профиль",
+                    text = stringResource(R.string.profile_title),
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
@@ -117,7 +127,7 @@ fun ProfileScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Редактировать",
+                        contentDescription = stringResource(R.string.common_edit),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
                     )
@@ -147,7 +157,7 @@ fun ProfileScreen(
                                 .data(uiState.profile.avatarFullUrl)
                                 .crossfade(true)
                                 .build(),
-                            contentDescription = "Аватарка",
+                            contentDescription = stringResource(R.string.profile_avatar_cd),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape),
@@ -160,30 +170,29 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(CircleShape)
-                                .background(Color.Gray),
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Person,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(80.dp)
                             )
                         }
                     }
                 }
-
             }
 
             Text(
-                text = "Нажмите на фото, чтобы изменить",
-                color = Color.White.copy(alpha = 0.7f),
+                text = stringResource(R.string.profile_avatar_hint),
+                color = Color.White.copy(alpha = 0.75f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
 
             Text(
-                text = uiState.profile.name.ifBlank { "Пользователь" },
+                text = uiState.profile.name.ifBlank { stringResource(R.string.profile_default_name) },
                 color = Color.White,
                 fontFamily = FontFamily(Font(R.font.first)),
                 fontSize = 26.sp,
@@ -194,14 +203,14 @@ fun ProfileScreen(
 
             if (uiState.profile.birthDate.isNotBlank()) {
                 ProfileInfoCard(
-                    title = "Дата рождения",
+                    title = stringResource(R.string.profile_birth_date),
                     value = formatBirthDate(uiState.profile.birthDate)
                 )
             }
 
             if (uiState.profile.email.isNotBlank()) {
                 ProfileInfoCard(
-                    title = "Почта",
+                    title = stringResource(R.string.profile_email),
                     value = uiState.profile.email
                 )
             }
@@ -210,7 +219,7 @@ fun ProfileScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White.copy(alpha = 0.95f)
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -225,15 +234,16 @@ fun ProfileScreen(
                         Text(text = "👋", fontSize = 32.sp)
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Заполните профиль",
-                            color = Color.Black,
+                            text = stringResource(R.string.profile_empty_title),
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Нажмите на карандаш в углу экрана",
-                            color = Color.Gray,
-                            fontSize = 14.sp
+                            text = stringResource(R.string.profile_empty_subtitle),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -243,7 +253,7 @@ fun ProfileScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.Red.copy(alpha = 0.1f)
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -251,7 +261,7 @@ fun ProfileScreen(
                 ) {
                     Text(
                         text = error,
-                        color = Color.Red,
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(16.dp),
                         fontSize = 14.sp
                     )
@@ -261,7 +271,42 @@ fun ProfileScreen(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color.White.copy(alpha = 0.95f)
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.profile_dark_theme),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = themeManager.isDarkTheme,
+                        onCheckedChange = { viewModel.toggleDarkTheme() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Yelloww,
+                            checkedTrackColor = MaterialTheme.colorScheme.outline,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    )
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -272,14 +317,14 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Нужна помощь?",
-                        color = Color.Black,
+                        text = stringResource(R.string.profile_help_title),
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Telegram: @helpme",
-                        color = Color(0xFF1976D2),
+                        text = stringResource(R.string.profile_help_contact),
+                        color = linkColor,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -289,7 +334,7 @@ fun ProfileScreen(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color.White.copy(alpha = 0.95f)
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,8 +349,8 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "ВЫЙТИ",
-                        color = Color(0xFFD32F2F),
+                        text = stringResource(R.string.profile_logout),
+                        color = MaterialTheme.colorScheme.error,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -345,7 +390,7 @@ private fun ProfileInfoCard(
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.95f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -358,12 +403,12 @@ private fun ProfileInfoCard(
         ) {
             Text(
                 text = title,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp
             )
             Text(
                 text = value,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
             )

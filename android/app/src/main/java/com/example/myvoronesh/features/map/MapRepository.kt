@@ -1,28 +1,18 @@
 package com.example.myvoronesh.features.map
 
-import android.content.Context
-import com.example.myvoronesh.R
-import com.example.myvoronesh.data.remote.ApiClient
-
+import com.example.myvoronesh.data.remote.ApiService
+import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.features.map.models.QuestPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-object MapRepository {
-
-    private var isInitialized = false
-
-    fun init(context: Context) {
-        if (!isInitialized) {
-            ApiClient.init(context)
-            isInitialized = true
-        }
-    }
+class MapRepository(
+    private val apiService: ApiService
+) {
 
     fun getQuestPoints(): Flow<List<QuestPoint>> = flow {
         try {
-            // getPoints() возвращает List<PointDto>, а не ApiResponse!
-            val pointsDto = ApiClient.apiService.getPoints()
+            val pointsDto = apiService.getPoints()
             val points = pointsDto.map { dto ->
                 QuestPoint(
                     id = dto.id,
@@ -32,7 +22,7 @@ object MapRepository {
                     latitude = dto.latitude,
                     longitude = dto.longitude,
                     address = dto.address,
-                    imageUrl = dto.imageFullUrl,
+                    imageUrl = MediaUrlResolver.resolve(dto.imageFullUrl, dto.imageUrl),
                     visited = dto.visited == 1
                 )
             }
@@ -45,8 +35,7 @@ object MapRepository {
 
     suspend fun getVisiblePoints(): List<QuestPoint> {
         return try {
-            // getVisiblePoints() тоже возвращает List<PointDto>
-            val pointsDto = ApiClient.apiService.getVisiblePoints()
+            val pointsDto = apiService.getVisiblePoints()
             pointsDto.map { dto ->
                 QuestPoint(
                     id = dto.id,
@@ -56,7 +45,7 @@ object MapRepository {
                     latitude = dto.latitude,
                     longitude = dto.longitude,
                     address = dto.address,
-                    imageUrl = dto.imageFullUrl,
+                    imageUrl = MediaUrlResolver.resolve(dto.imageFullUrl, dto.imageUrl),
                     visited = dto.visited == 1
                 )
             }
@@ -66,12 +55,9 @@ object MapRepository {
         }
     }
 
-    suspend fun togglePointVisited(pointId: String, visited: Boolean): Boolean {
+    suspend fun togglePointVisited(pointId: String): Boolean {
         return try {
-            // togglePointVisited возвращает ApiResponse<Unit>
-            val response = ApiClient.apiService.togglePointVisited(pointId)
-            // Поскольку это ApiResponse — можно использовать .success
-            // Но только если ApiResponse определён правильно!
+            val response = apiService.togglePointVisited(pointId)
             response.success
         } catch (e: Exception) {
             e.printStackTrace()

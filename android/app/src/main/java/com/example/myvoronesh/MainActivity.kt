@@ -8,40 +8,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.example.myvoronesh.core.navigation.AppNavigation
 import com.example.myvoronesh.core.ui.theme.MyVORONESHTheme
 import com.example.myvoronesh.core.ui.theme.ThemeManager
-import com.example.myvoronesh.core.navigation.AppNavigation
 import com.yandex.mapkit.MapKitFactory
+import org.koin.compose.koinInject
 
 class MainActivity : ComponentActivity() {
 
-    companion object {
-        init {
-            try {
-                val apiKey = BuildConfig.MAPKIT_API_KEY
-                if (apiKey.isNotBlank()) {
-                    MapKitFactory.setApiKey(apiKey)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            MapKitFactory.initialize(this)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
-        ThemeManager.init(this)
         enableEdgeToEdge()
 
         setContent {
+            val themeManager: ThemeManager = koinInject()
             MyVORONESHTheme(
-                darkTheme = ThemeManager.isDarkTheme,
+                darkTheme = themeManager.isDarkTheme,
                 dynamicColor = false
             ) {
                 Surface(

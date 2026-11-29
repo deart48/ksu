@@ -1,12 +1,19 @@
 package com.example.myvoronesh.features.quests.components
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myvoronesh.R
-import com.example.myvoronesh.core.ui.theme.*
+import com.example.myvoronesh.core.ui.theme.Green
+import com.example.myvoronesh.core.ui.theme.Red
+import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.quests.models.Quest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,10 +75,10 @@ fun QuestCard(
             pressedElevation = 2.dp
         ),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.95f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
         ),
         border = if (isSelected && !showRemoveAnimation) {
-            BorderStroke(3.dp, Color(0xFF4CAF50))
+            BorderStroke(3.dp, Green)
         } else null
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -115,11 +125,11 @@ fun QuestCard(
                                     .padding(8.dp)
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF4CAF50))
+                                    .background(Green)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Выбрано",
+                                    contentDescription = stringResource(R.string.quests_selected_cd),
                                     tint = Color.White,
                                     modifier = Modifier
                                         .align(Alignment.Center)
@@ -134,16 +144,16 @@ fun QuestCard(
                             .fillMaxWidth()
                             .background(
                                 if (isSelected) {
-                                    Color(0xFF4CAF50).copy(alpha = 0.1f)
+                                    Green.copy(alpha = 0.12f)
                                 } else {
-                                    Yelloww.copy(alpha = 0.1f)
+                                    Yelloww.copy(alpha = 0.14f)
                                 }
                             )
                             .padding(vertical = 12.dp, horizontal = 8.dp)
                     ) {
                         Text(
                             text = quest.title,
-                            color = Color.Black,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -176,7 +186,7 @@ fun QuestCard(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "ДОБАВЛЕНО",
+                            text = stringResource(R.string.quests_added_badge),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -195,7 +205,7 @@ fun QuestCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "УДАЛЕНО",
+                        text = stringResource(R.string.quests_removed_badge),
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
