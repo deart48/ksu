@@ -17,9 +17,19 @@ val mapkitApiKey = (localProperties.getProperty("MAPKIT_API_KEY")
     ?: "")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
-val apiBaseUrl = (localProperties.getProperty("API_BASE_URL")
-    ?: System.getenv("API_BASE_URL")
+val releaseApiBaseUrl = (localProperties.getProperty("API_BASE_URL")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: "https://api.myvoronesh.example/")
+    .trim()
+    .let { if (it.endsWith("/")) it else "$it/" }
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+val debugApiBaseUrl = (localProperties.getProperty("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("API_BASE_URL")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() }
+    ?: "http://10.0.2.2:8080/")
     .trim()
     .let { if (it.endsWith("/")) it else "$it/" }
     .replace("\\", "\\\\")
@@ -37,7 +47,6 @@ android {
         versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.0.1"
 
         buildConfigField("String", "MAPKIT_API_KEY", "\"$mapkitApiKey\"")
-        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,7 +73,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

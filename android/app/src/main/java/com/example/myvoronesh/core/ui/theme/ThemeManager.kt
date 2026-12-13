@@ -11,15 +11,16 @@ class ThemeManager(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    var isDarkTheme by mutableStateOf(prefs.getBoolean(KEY_DARK_THEME, false))
-        private set
+    private val _isDarkTheme = mutableStateOf(prefs.getBoolean(KEY_DARK_THEME, false))
+    val isDarkTheme: Boolean
+        get() = _isDarkTheme.value
 
     fun toggle() {
         setDarkTheme(!isDarkTheme)
     }
 
     fun setDarkTheme(enabled: Boolean) {
-        isDarkTheme = enabled
+        _isDarkTheme.value = enabled
         prefs.edit().putBoolean(KEY_DARK_THEME, enabled).apply()
     }
 

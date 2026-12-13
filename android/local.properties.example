@@ -2,3 +2,5 @@
 # sdk.dir=C:\\Users\\<username>\\AppData\\Local\\Android\\Sdk
 MAPKIT_API_KEY=your_yandex_mapkit_api_key_here
 API_BASE_URL=https://api.myvoronesh.example/
+# Optional override for debug builds (defaults to API_BASE_URL if set, else http://10.0.2.2:8080/)
+# DEBUG_API_BASE_URL=http://192.168.1.100:8080/
