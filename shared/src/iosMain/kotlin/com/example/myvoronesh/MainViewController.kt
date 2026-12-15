@@ -9,7 +9,7 @@ import platform.UIKit.UIViewController
 
 private var koinInitialized = false
 
-fun initKoinIfNeeded() {
+fun ensureKoinInitialized() {
     if (!koinInitialized) {
         val koin = initKoin().koin
         koinInitialized = true
@@ -23,7 +23,7 @@ fun initKoinIfNeeded() {
 }
 
 fun MainViewController(): UIViewController {
-    initKoinIfNeeded()
+    ensureKoinInitialized()
     return ComposeUIViewController {
         App()
     }

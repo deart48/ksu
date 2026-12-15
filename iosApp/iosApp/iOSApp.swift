@@ -4,7 +4,7 @@ import Shared
 @main
 struct iOSApp: App {
     init() {
-        MainViewControllerKt.initKoinIfNeeded()
+        MainViewControllerKt.ensureKoinInitialized()
         YandexMapBridge.configureIfAvailable()
     }
 

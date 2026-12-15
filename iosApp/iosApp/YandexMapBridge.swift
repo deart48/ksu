@@ -20,7 +20,7 @@ enum YandexMapBridge {
                 initialLat: lat.doubleValue,
                 initialLon: lon.doubleValue,
                 initialZoom: zoom.floatValue,
-                onPinClick: { id in onPinClick(id) }
+                onPinClick: { id in _ = onPinClick(id) }
             )
         }
         #endif
