@@ -9,6 +9,15 @@ import com.example.myvoronesh.core.platform.PlatformBuildConfig
 import com.example.myvoronesh.core.resources.ComposeStringProvider
 import com.example.myvoronesh.core.resources.StringProvider
 import com.example.myvoronesh.core.ui.theme.ThemeManager
+import com.example.myvoronesh.data.local.DiscoveryRepository
+import com.example.myvoronesh.data.local.FavoritesRepository
+import com.example.myvoronesh.data.local.InterestsRepository
+import com.example.myvoronesh.data.local.KeyValueStore
+import com.example.myvoronesh.data.local.LocalFavoritesRepository
+import com.example.myvoronesh.data.local.LocalInterestsRepository
+import com.example.myvoronesh.data.local.LocalRouteRepository
+import com.example.myvoronesh.data.local.PlatformKeyValueStore
+import com.example.myvoronesh.data.local.RouteRepository
 import com.example.myvoronesh.data.remote.ApiClient
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.SessionEventBus
@@ -17,6 +26,7 @@ import com.example.myvoronesh.features.album.PhotoAlbumViewModel
 import com.example.myvoronesh.features.album.PhotoRepository
 import com.example.myvoronesh.features.auth.LoginViewModel
 import com.example.myvoronesh.features.auth.RegistrationViewModel
+import com.example.myvoronesh.features.discovery.DiscoveryViewModel
 import com.example.myvoronesh.features.goals.GoalsViewModel
 import com.example.myvoronesh.features.goals.data.GoalsRepository
 import com.example.myvoronesh.features.map.MapRepository
@@ -61,6 +71,12 @@ val sharedModule = module {
     single { GoalsRepository(apiService = get(), stringProvider = get()) }
     single { PhotoRepository(apiService = get(), stringProvider = get()) }
 
+    single<KeyValueStore> { PlatformKeyValueStore(storage = get()) }
+    single<InterestsRepository> { LocalInterestsRepository(storage = get<KeyValueStore>()) }
+    single<FavoritesRepository> { LocalFavoritesRepository(storage = get<KeyValueStore>()) }
+    single<RouteRepository> { LocalRouteRepository(storage = get<KeyValueStore>()) }
+    single { DiscoveryRepository() }
+
     viewModel { LoginViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
     viewModel { RegistrationViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
     viewModel { MapViewModel(mapRepository = get(), questsRepository = get()) }
@@ -75,6 +91,15 @@ val sharedModule = module {
         )
     }
     viewModel { PhotoAlbumViewModel(repository = get(), stringProvider = get()) }
+    viewModel {
+        DiscoveryViewModel(
+            interestsRepository = get(),
+            favoritesRepository = get(),
+            routeRepository = get(),
+            discoveryRepository = get(),
+            locationProvider = get()
+        )
+    }
 }
 
 fun buildSharedImageLoader(

@@ -6,30 +6,31 @@
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
 -keepattributes AnnotationDefault
 -keepattributes SourceFile, LineNumberTable
+-keepattributes *Annotation*
 
-# Retrofit
--keepclassmembers,allowshrinking,allowobfuscation interface * {
-    @retrofit2.http.* <methods>;
+# kotlinx.serialization & DTO models
+-keep,includedescriptorclasses class com.example.myvoronesh.data.remote.**$$serializer { *; }
+-keepclassmembers class com.example.myvoronesh.data.remote.** {
+    *** Companion;
 }
--if interface * { @retrofit2.http.* <methods>; }
--keep,allowobfuscation interface <1>
--keep,allowobfuscation,allowshrinking class retrofit2.Response
--keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
--dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
--dontwarn javax.annotation.**
--dontwarn kotlin.Unit
--dontwarn retrofit2.Platform
--dontwarn retrofit2.Platform$Java8
--dontwarn retrofit2.Platform$Android
-
-# Gson & DTO models
--keep class com.google.gson.** { *; }
--keep class com.example.myvoronesh.data.remote.** { *; }
--keepclassmembers class * {
-    @com.google.gson.annotations.SerializedName <fields>;
+-keepclasseswithmembers class com.example.myvoronesh.data.remote.** {
+    kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.example.myvoronesh.data.local.**$$serializer { *; }
+-keepclassmembers class com.example.myvoronesh.data.local.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.myvoronesh.data.local.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepattributes Exceptions, InnerClasses, Signature, Deprecated, SourceFile, LineNumberTable, EnclosingMethod
+-dontwarn kotlinx.serialization.**
 
-# OkHttp & Okio
+# Ktor 3 + OkHttp + Okio
+-keep class io.ktor.** { *; }
+-dontwarn io.ktor.**
+-dontwarn kotlinx.atomicfu.**
+-dontwarn org.slf4j.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn org.conscrypt.**
@@ -37,7 +38,7 @@
 -dontwarn org.openjsse.**
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
 
-# Koin & ViewModels
+# Koin 4 & ViewModels
 -keep class org.koin.** { *; }
 -dontwarn org.koin.**
 -keep class * extends androidx.lifecycle.ViewModel {
@@ -50,9 +51,12 @@
 -dontwarn com.yandex.mapkit.**
 -dontwarn com.yandex.runtime.**
 
-# Coil
--keep class coil.** { *; }
--dontwarn coil.**
+# Coil 3
+-keep class coil3.** { *; }
+-dontwarn coil3.**
+
+# Compose Multiplatform resources
+-keep class myvoronesh.shared.generated.resources.** { *; }
 
 # AndroidX Security Crypto / Tink
 -dontwarn com.google.crypto.tink.**

@@ -1,7 +1,9 @@
 package com.example.myvoronesh.core.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -107,40 +109,38 @@ fun defaultNavTabItems(
     NavTabItem(AppNavTab.PROFILE, profileLabel, Icons.Rounded.Person),
     NavTabItem(AppNavTab.ALBUM, albumLabel, Icons.Rounded.Collections),
     NavTabItem(AppNavTab.MAP, mapLabel, Icons.Rounded.Map),
-    NavTabItem(AppNavTab.QUESTS, questsLabel, Icons.Rounded.Explore),
-    NavTabItem(AppNavTab.GOALS, goalsLabel, Icons.Rounded.Flag)
+    NavTabItem(AppNavTab.QUESTS, questsLabel, Icons.Rounded.Flag),
+    NavTabItem(AppNavTab.GOALS, goalsLabel, Icons.Rounded.Explore)
 )
 
-/**
- * Renders text where substrings wrapped in [[highlight]] are styled with the
- * DESIGN.md yellow pill highlight background (#FFEA5C) and dark ink (#1C1B1F).
- */
 @Composable
 fun HighlightPillText(
     markupText: String,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    color: Color = MyVoroneshTheme.colors.text
+    color: Color = MyVoroneshTheme.colors.text,
+    uppercase: Boolean = false
 ) {
     val tokens = MyVoroneshTheme.colors
-    val annotated = remember(markupText, tokens.yellow, tokens.onYellow, color) {
+    val source = if (uppercase) markupText.uppercase() else markupText
+    val annotated = remember(source, tokens.yellow, tokens.onYellow, color) {
         buildAnnotatedString {
             var index = 0
-            while (index < markupText.length) {
-                val start = markupText.indexOf("[[", index)
+            while (index < source.length) {
+                val start = source.indexOf("[[", index)
                 if (start == -1) {
-                    append(markupText.substring(index))
+                    append(source.substring(index))
                     break
                 }
                 if (start > index) {
-                    append(markupText.substring(index, start))
+                    append(source.substring(index, start))
                 }
-                val end = markupText.indexOf("]]", start + 2)
+                val end = source.indexOf("]]", start + 2)
                 if (end == -1) {
-                    append(markupText.substring(start))
+                    append(source.substring(start))
                     break
                 }
-                val highlighted = markupText.substring(start + 2, end)
+                val highlighted = source.substring(start + 2, end)
                 pushStyle(
                     SpanStyle(
                         background = tokens.yellow,
@@ -157,6 +157,23 @@ fun HighlightPillText(
     Text(
         text = annotated,
         style = style.copy(color = color),
+        modifier = modifier
+    )
+}
+
+@Composable
+fun SectionEyebrow(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 12.sp,
+            letterSpacing = 1.1.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = MyVoroneshTheme.colors.muted,
         modifier = modifier
     )
 }
@@ -185,16 +202,28 @@ fun AmbientGlowBackground(
             .background(tokens.bg)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val glowCenter = Offset(x = size.width * 0.5f, y = size.height * 0.16f)
-            val glowRadius = size.width * 0.85f
+            val topGlowCenter = Offset(x = size.width * 0.85f, y = size.height * 0.06f)
+            val topGlowRadius = size.width * 0.72f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(tokens.glow, Color.Transparent),
-                    center = glowCenter,
-                    radius = glowRadius
+                    center = topGlowCenter,
+                    radius = topGlowRadius
                 ),
-                center = glowCenter,
-                radius = glowRadius
+                center = topGlowCenter,
+                radius = topGlowRadius
+            )
+
+            val bottomGlowCenter = Offset(x = size.width * 0.12f, y = size.height * 0.84f)
+            val bottomGlowRadius = size.width * 0.56f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(tokens.glow.copy(alpha = tokens.glow.alpha * 0.65f), Color.Transparent),
+                    center = bottomGlowCenter,
+                    radius = bottomGlowRadius
+                ),
+                center = bottomGlowCenter,
+                radius = bottomGlowRadius
             )
 
             if (showStars) {
@@ -210,7 +239,7 @@ fun AmbientGlowBackground(
                     drawFourPointStar(
                         center = Offset(size.width * fx, size.height * fy),
                         outerRadius = radius,
-                        color = starColor.copy(alpha = (alpha * 0.55f).coerceIn(0.15f, 0.7f))
+                        color = starColor.copy(alpha = (alpha * 0.55f).coerceIn(0.15f, 0.75f))
                     )
                 }
 
@@ -221,8 +250,8 @@ fun AmbientGlowBackground(
                 )
                 dots.forEach { pt ->
                     drawCircle(
-                        color = starColor.copy(alpha = 0.32f),
-                        radius = 3f,
+                        color = starColor.copy(alpha = 0.35f),
+                        radius = 3.2f,
                         center = pt
                     )
                 }
@@ -286,6 +315,7 @@ fun PrimaryPillButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -307,8 +337,8 @@ fun DarkPillButton(
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = tokens.card2,
-            contentColor = tokens.text,
+            containerColor = tokens.onYellow,
+            contentColor = tokens.yellow,
             disabledContainerColor = tokens.card2.copy(alpha = 0.5f),
             disabledContentColor = tokens.faint
         ),
@@ -320,6 +350,7 @@ fun DarkPillButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -332,7 +363,7 @@ fun GhostPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    height: Dp = 48.dp
+    height: Dp = 52.dp
 ) {
     val tokens = MyVoroneshTheme.colors
     Button(
@@ -340,7 +371,7 @@ fun GhostPillButton(
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = tokens.card,
+            containerColor = Color.Transparent,
             contentColor = tokens.text
         ),
         border = BorderStroke(1.dp, tokens.lineStrong),
@@ -351,9 +382,92 @@ fun GhostPillButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+fun DesignSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = MyVoroneshTheme.colors
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) tokens.yellow else tokens.card2,
+        label = "switch_track"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        label = "switch_thumb"
+    )
+    val thumbColor = if (checked) tokens.onYellow else Color.White
+
+    Box(
+        modifier = modifier
+            .size(width = 52.dp, height = 32.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(
+                width = 1.dp,
+                color = if (checked) Color.Transparent else tokens.lineStrong,
+                shape = CircleShape
+            )
+            .clickable { onCheckedChange(!checked) }
+            .padding(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+@Composable
+fun AudioEqualizerBars(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "eq")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "eq1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(tween(360), RepeatMode.Reverse),
+        label = "eq2"
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(480), RepeatMode.Reverse),
+        label = "eq3"
+    )
+
+    Row(
+        modifier = modifier.height(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        listOf(bar1, bar2, bar3).forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((14f * frac).dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
     }
 }
 
@@ -398,7 +512,7 @@ fun DesignInputField(
                 .height(52.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(tokens.input)
-                .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                .border(if (isFocused) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp)
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -495,7 +609,7 @@ fun FloatingBottomNav(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
@@ -518,8 +632,43 @@ fun FloatingBottomNav(
                     val isSelected = item.tab == selectedTab
                     if (item.tab == AppNavTab.MAP) {
                         Spacer(modifier = Modifier.width(68.dp))
+                    } else if (isSelected) {
+                        Surface(
+                            shape = CircleShape,
+                            color = tokens.yellow,
+                            contentColor = tokens.onYellow,
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .height(42.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectTab(item.tab) }
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = item.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     } else {
-                        val contentColor = if (isSelected) tokens.text else tokens.muted
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -536,15 +685,15 @@ fun FloatingBottomNav(
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
-                                tint = if (isSelected) tokens.yellow else contentColor,
-                                modifier = Modifier.size(22.dp)
+                                tint = tokens.muted,
+                                modifier = Modifier.size(21.dp)
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = item.label,
                                 fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = contentColor,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -560,37 +709,44 @@ fun FloatingBottomNav(
             Surface(
                 onClick = { onSelectTab(AppNavTab.MAP) },
                 shape = CircleShape,
-                color = if (mapActive) tokens.yellow else tokens.card2,
-                contentColor = if (mapActive) tokens.onYellow else tokens.text,
+                color = if (mapActive) tokens.yellow else tokens.card,
+                contentColor = if (mapActive) tokens.onYellow else tokens.yellow,
                 border = BorderStroke(
-                    width = 3.dp,
-                    color = tokens.bg
+                    width = 2.dp,
+                    color = if (mapActive) tokens.bg else tokens.lineStrong
                 ),
                 shadowElevation = 10.dp,
                 modifier = Modifier
-                    .offset(y = (-16).dp)
+                    .offset(y = (-18).dp)
                     .size(62.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Icon(
                         imageVector = mapItem.icon,
                         contentDescription = mapItem.label,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(24.dp)
                     )
+                    if (mapActive) {
+                        Text(
+                            text = mapItem.label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 10.sp
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * Applies the DESIGN.md monochrome + contrast toning filter (.tone) to editorial
- * hero and quest cover imagery so all photography shares one cohesive editorial look.
- */
 fun editorialToneColorFilter(isDark: Boolean): ColorFilter {
-    val saturation = 0.35f
+    val saturation = 0.45f
     val contrast = if (isDark) 1.05f else 1.02f
-    val brightness = if (isDark) -12f else 6f
+    val brightness = if (isDark) -14f else 4f
 
     val lumR = 0.213f
     val lumG = 0.715f
@@ -659,10 +815,10 @@ fun BackIconButton(
     val tokens = MyVoroneshTheme.colors
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = RoundedCornerShape(14.dp),
         color = tokens.card,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        modifier = modifier.size(44.dp)
+        modifier = modifier.size(42.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -701,5 +857,30 @@ fun QuestMarkDot(
                 color = if (tokens.isDark) Color(0xFF0E0F12) else Color.White
             )
         }
+    }
+}
+
+@Composable
+fun DesignToastBanner(
+    message: String?,
+    modifier: Modifier = Modifier
+) {
+    if (message.isNullOrBlank()) return
+    val tokens = MyVoroneshTheme.colors
+    Surface(
+        shape = CircleShape,
+        color = tokens.yellow,
+        contentColor = tokens.onYellow,
+        shadowElevation = 10.dp,
+        modifier = modifier.padding(horizontal = 20.dp)
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
     }
 }
