@@ -1,7 +1,5 @@
 package com.example.myvoronesh.features.profile
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,11 +23,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.myvoronesh.R
 import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
+import com.example.myvoronesh.core.utils.isValidBirthDate
 import com.example.myvoronesh.features.profile.models.Profile
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun EditProfileDialog(
     currentProfile: Profile,
@@ -228,20 +224,5 @@ fun formatDateInput(digits: String): String {
         digits.length <= 2 -> digits
         digits.length <= 4 -> "${digits.substring(0, 2)}.${digits.substring(2)}"
         else -> "${digits.substring(0, 2)}.${digits.substring(2, 4)}.${digits.substring(4)}"
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.O)
-fun isValidBirthDate(value: String): Boolean {
-    return try {
-        if (!Regex("""\d{2}\.\d{2}\.\d{4}""").matches(value)) return false
-
-        val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
-        val date = LocalDate.parse(value, formatter)
-
-        date.isBefore(LocalDate.now()) &&
-            date.isAfter(LocalDate.of(1900, 1, 1))
-    } catch (_: Exception) {
-        false
     }
 }

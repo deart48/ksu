@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyVORONESH</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_back_arrow">← Назад</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_save">Сохранить</string>
+    <string name="common_delete">Удалить</string>
+    <string name="common_add">Добавить</string>
+    <string name="common_retry">Повторить</string>
+    <string name="common_done">Готово</string>
+    <string name="common_loading">Загрузка…</string>
+    <string name="common_edit">Редактировать</string>
+    <string name="common_error_prefix">Ошибка: %1$s</string>
+    <string name="common_unknown_error">Неизвестная ошибка</string>
+
+    <!-- Onboarding & Auth -->
+    <string name="onboarding_tagline">ВОРОНЕЖ:\nоткрой город заново</string>
+    <string name="onboarding_register">Регистрация</string>
+    <string name="onboarding_login">Вход</string>
+
+    <string name="login_title">Вход</string>
+    <string name="login_label_login">введите логин</string>
+    <string name="login_label_password">введите пароль</string>
+    <string name="login_button">Войти</string>
+    <string name="login_loading">Загрузка…</string>
+    <string name="login_forgot_password">Забыли пароль?</string>
+    <string name="auth_show_password">Показать пароль</string>
+    <string name="auth_hide_password">Скрыть пароль</string>
+    <string name="auth_error_enter_login">Введите логин</string>
+    <string name="auth_error_enter_password">Введите пароль</string>
+    <string name="auth_error_password_min_length">Пароль должен быть не менее 6 символов</string>
+    <string name="auth_error_login_failed">Ошибка входа</string>
+    <string name="auth_error_register_failed">Ошибка регистрации</string>
+    <string name="auth_error_http">Ошибка входа: %1$d</string>
+    <string name="auth_error_register_http">Ошибка: %1$d</string>
+    <string name="auth_error_server">Ошибка сервера: %1$d</string>
+    <string name="auth_error_network">Ошибка сети: %1$s</string>
+
+    <string name="register_title">Регистрация</string>
+    <string name="register_label_login">придумайте логин</string>
+    <string name="register_label_password">придумайте пароль</string>
+    <string name="register_button">Зарегистрироваться</string>
+    <string name="register_loading">Регистрация…</string>
+
+    <string name="forgot_password_title">Восстановление пароля</string>
+    <string name="forgot_password_subtitle">Введите ваш email, чтобы запросить инструкции по восстановлению</string>
+    <string name="forgot_password_email_label">введите email</string>
+    <string name="forgot_password_send">Отправить</string>
+    <string name="forgot_password_invalid_email">Введите корректный email</string>
+    <string name="forgot_password_sent_message">Если аккаунт с email %1$s зарегистрирован, запрос на восстановление принят. При необходимости напишите в поддержку (@helpme).</string>
+    <string name="forgot_password_back_to_login">Вернуться ко входу</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_profile">Я</string>
+    <string name="nav_gallery">Фото</string>
+    <string name="nav_map">Карта</string>
+    <string name="nav_quests">Квесты</string>
+    <string name="nav_goals">Цели</string>
+
+    <!-- Map & Points -->
+    <string name="map_quests_cd">Квесты</string>
+    <string name="map_points_count">Точек: %1$d</string>
+    <string name="map_unavailable_title">Карта недоступна</string>
+    <string name="map_unavailable_subtitle">Укажите MAPKIT_API_KEY в local.properties, чтобы включить Яндекс Карты.</string>
+    <string name="point_address_unknown">Адрес не указан</string>
+    <string name="point_visited_label">Посетил</string>
+    <string name="point_your_photos">Ваши фото</string>
+    <string name="point_photos_count">%1$d шт.</string>
+    <string name="point_uploading_photo">Загрузка фото…</string>
+    <string name="point_photo_fullscreen_cd">Фото точки</string>
+    <string name="photo_delete_dialog_title">Удалить фото?</string>
+    <string name="photo_delete_dialog_message">Это действие нельзя отменить</string>
+
+    <!-- Quests -->
+    <string name="quests_title">Все квесты</string>
+    <string name="quests_selected_cd">Выбрано</string>
+    <string name="quests_added_badge">ДОБАВЛЕНО</string>
+    <string name="quests_removed_badge">УДАЛЕНО</string>
+    <string name="quest_dialog_title">ВЫБЕРИ СВОЙ ПУТЬ</string>
+    <string name="quest_dialog_empty_title">Нет активных квестов</string>
+    <string name="quest_dialog_empty_subtitle">Выберите квесты в разделе «Квесты»</string>
+    <string name="quest_dialog_go_to_quests">К квестам</string>
+
+    <!-- Goals -->
+    <string name="goals_title">Цели</string>
+    <string name="goals_stat_quests">Квесты</string>
+    <string name="goals_stat_points">Точки</string>
+    <string name="goals_stat_photos">Фото</string>
+    <string name="goals_completed_label">Выполнено</string>
+    <string name="goals_progress_by_quests">Прогресс по квестам</string>
+    <string name="goals_empty">Пока нет данных о прогрессе</string>
+    <string name="goals_error_load">Ошибка загрузки статистики</string>
+    <string name="goals_error_with_reason">Ошибка загрузки статистики: %1$s</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Профиль</string>
+    <string name="profile_avatar_cd">Аватарка</string>
+    <string name="profile_avatar_hint">Нажмите на фото, чтобы изменить</string>
+    <string name="profile_default_name">Пользователь</string>
+    <string name="profile_birth_date">Дата рождения</string>
+    <string name="profile_email">Почта</string>
+    <string name="profile_empty_title">Заполните профиль</string>
+    <string name="profile_empty_subtitle">Нажмите на карандаш в углу экрана</string>
+    <string name="profile_dark_theme">Тёмная тема</string>
+    <string name="profile_help_title">Нужна помощь?</string>
+    <string name="profile_help_contact">Telegram: @helpme</string>
+    <string name="profile_logout">ВЫЙТИ</string>
+    <string name="profile_error_load">Ошибка загрузки профиля: %1$s</string>
+    <string name="profile_error_read_file">Не удалось прочитать файл</string>
+    <string name="profile_error_upload_avatar">Ошибка загрузки аватарки</string>
+    <string name="profile_avatar_updated">Аватарка обновлена!</string>
+    <string name="profile_saved">Профиль сохранён!</string>
+    <string name="profile_error_save">Ошибка сохранения: %1$s</string>
+
+    <!-- Edit Profile Dialog -->
+    <string name="edit_profile_title">Редактировать профиль</string>
+    <string name="edit_profile_name_label">Имя *</string>
+    <string name="edit_profile_name_placeholder">Введите имя</string>
+    <string name="edit_profile_name_required">Имя обязательно</string>
+    <string name="edit_profile_birth_date_label">Дата рождения</string>
+    <string name="edit_profile_birth_date_placeholder">дд.ММ.гггг</string>
+    <string name="edit_profile_birth_date_incomplete">Введите дату полностью</string>
+    <string name="edit_profile_birth_date_invalid">Некорректная дата</string>
+    <string name="edit_profile_email_label">Email</string>
+    <string name="edit_profile_email_placeholder">example@mail.com</string>
+
+    <!-- Photo Album -->
+    <string name="album_title">Фотоальбом</string>
+    <string name="album_empty_title">Пока нет фотографий</string>
+    <string name="album_empty_subtitle">Посещайте точки квестов и добавляйте фото</string>
+    <string name="album_photo_uploaded">Фото загружено</string>
+    <string name="album_photo_deleted">Фото удалено</string>
+    <string name="album_error_upload">Ошибка загрузки фото</string>
+    <string name="album_error_load">Ошибка загрузки фото</string>
+    <string name="album_error_delete">Ошибка удаления фото</string>
+</resources>

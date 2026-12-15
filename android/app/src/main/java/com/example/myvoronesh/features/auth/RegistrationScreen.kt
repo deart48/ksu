@@ -28,7 +28,7 @@ import com.example.myvoronesh.core.ui.components.ShadowButton
 import com.example.myvoronesh.core.ui.components.ShadowTextField
 import com.example.myvoronesh.core.ui.theme.DarkError
 import com.example.myvoronesh.core.ui.theme.Yelloww
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun RegistrationScreen(

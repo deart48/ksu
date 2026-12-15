@@ -37,7 +37,7 @@ import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.goals.models.Goal
 import com.example.myvoronesh.features.goals.models.GoalStatistic
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun GoalsScreen(

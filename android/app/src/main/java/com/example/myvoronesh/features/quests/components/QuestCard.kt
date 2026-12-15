@@ -21,7 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.compose.resources.painterResource as composePainterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -95,7 +95,7 @@ fun QuestCard(
                             .padding(8.dp)
                     ) {
                         Image(
-                            painter = painterResource(id = quest.imageRes),
+                            painter = composePainterResource(quest.imageRes),
                             contentDescription = quest.title,
                             modifier = Modifier
                                 .fillMaxSize()

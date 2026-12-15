@@ -198,7 +198,6 @@ jobs:
           fi
 
       - name: Build Android APKs
-        working-directory: android
         env:
           APP_VERSION_NAME: ${{ needs.prepare-version.outputs.version }}
           APP_VERSION_CODE: ${{ needs.prepare-version.outputs.version_code }}
@@ -209,7 +208,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon
+          ./gradlew :shared:testAndroidHostTest :android:app:testDebugUnitTest :android:app:assembleDebug :android:app:assembleRelease --no-daemon
 
       - name: Collect release artifacts
         env:

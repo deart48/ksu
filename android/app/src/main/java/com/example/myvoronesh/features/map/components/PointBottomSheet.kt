@@ -1,8 +1,5 @@
 package com.example.myvoronesh.features.map.components
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,10 +35,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.platform.rememberMediaPicker
 import com.example.myvoronesh.core.ui.theme.Yelloww
+import org.jetbrains.compose.resources.painterResource as composePainterResource
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.PhotoDto
 import com.example.myvoronesh.features.album.PhotoRepository
@@ -76,16 +76,14 @@ fun PointBottomSheet(
         isLoadingPhotos = false
     }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let { selectedUri ->
+    val pickPhoto = rememberMediaPicker { pickedImage ->
+        pickedImage?.let { image ->
             scope.launch {
                 isUploading = true
                 uploadError = null
 
                 photoRepository.uploadPhoto(
-                    imageUri = selectedUri,
+                    image = image,
                     pointId = point.id,
                     description = point.title
                 ).fold(
@@ -163,7 +161,6 @@ fun PointBottomSheet(
                             model = ImageRequest.Builder(context)
                                 .data(point.imageUrl)
                                 .crossfade(true)
-                                .error(point.imageRes)
                                 .build(),
                             contentDescription = point.title,
                             modifier = Modifier.fillMaxSize(),
@@ -171,7 +168,7 @@ fun PointBottomSheet(
                         )
                     } else {
                         Image(
-                            painter = painterResource(id = point.imageRes),
+                            painter = composePainterResource(point.imageRes),
                             contentDescription = point.title,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
@@ -334,7 +331,7 @@ fun PointBottomSheet(
 
                                     item {
                                         AddPhotoButton(
-                                            onClick = { photoPickerLauncher.launch("image/*") }
+                                            onClick = pickPhoto
                                         )
                                     }
                                 }

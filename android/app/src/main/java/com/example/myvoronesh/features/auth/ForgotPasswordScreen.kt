@@ -1,6 +1,6 @@
 package com.example.myvoronesh.features.auth
 
-import android.util.Patterns
+import com.example.myvoronesh.core.utils.isValidEmail
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -136,7 +136,7 @@ fun ForgotPasswordScreen(
                         onBackClick()
                     } else {
                         val trimmed = email.trim()
-                        if (trimmed.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+                        if (trimmed.isBlank() || !isValidEmail(trimmed)) {
                             emailError = invalidEmailMessage
                         } else {
                             onSendReset(trimmed)

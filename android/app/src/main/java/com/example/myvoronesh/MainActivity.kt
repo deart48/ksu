@@ -9,9 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.example.myvoronesh.core.navigation.AppNavigation
-import com.example.myvoronesh.core.ui.theme.MyVORONESHTheme
+import com.example.myvoronesh.core.platform.AndroidMapKitController
+import com.example.myvoronesh.core.ui.theme.MyVoroneshDesignTheme
 import com.example.myvoronesh.core.ui.theme.ThemeManager
-import com.yandex.mapkit.MapKitFactory
 import org.koin.compose.koinInject
 
 class MainActivity : ComponentActivity() {
@@ -22,10 +22,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeManager: ThemeManager = koinInject()
-            MyVORONESHTheme(
-                darkTheme = themeManager.isDarkTheme,
-                dynamicColor = false
-            ) {
+            MyVoroneshDesignTheme(darkTheme = themeManager.isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -38,23 +35,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (MyVoroneshApplication.isMapKitInitialized) {
-            try {
-                MapKitFactory.getInstance()?.onStart()
-            } catch (t: Throwable) {
-                t.printStackTrace()
-            }
-        }
+        AndroidMapKitController.onStart()
     }
 
     override fun onStop() {
-        if (MyVoroneshApplication.isMapKitInitialized) {
-            try {
-                MapKitFactory.getInstance()?.onStop()
-            } catch (t: Throwable) {
-                t.printStackTrace()
-            }
-        }
+        AndroidMapKitController.onStop()
         super.onStop()
     }
 }

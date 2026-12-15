@@ -1,8 +1,5 @@
 package com.example.myvoronesh.features.album
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,16 +37,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.platform.rememberMediaPicker
 import com.example.myvoronesh.core.ui.theme.Green
 import com.example.myvoronesh.core.ui.theme.OnYellow
 import com.example.myvoronesh.core.ui.theme.Yelloww
 import com.example.myvoronesh.features.album.models.LocationPhotos
 import com.example.myvoronesh.features.album.models.Photo
 import kotlinx.coroutines.delay
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun PhotoAlbumScreen(
@@ -62,12 +61,10 @@ fun PhotoAlbumScreen(
     var selectedPointId: String? by remember { mutableStateOf(null) }
     var photoToDelete: String? by remember { mutableStateOf(null) }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult<String, Uri?>(
-        contract = ActivityResultContracts.GetContent()
-    ) { resultUri ->
-        resultUri?.let { uri ->
+    val pickPhoto = rememberMediaPicker { pickedImage ->
+        pickedImage?.let { image ->
             selectedPointId?.let { pointId ->
-                viewModel.uploadPhoto(uri, pointId)
+                viewModel.uploadPhoto(image, pointId)
             }
         }
         selectedPointId = null
@@ -157,7 +154,7 @@ fun PhotoAlbumScreen(
                                 onPhotoDelete = { photoId -> photoToDelete = photoId },
                                 onAddPhoto = {
                                     selectedPointId = locationPhotos.pointId
-                                    photoPickerLauncher.launch("image/*")
+                                    pickPhoto()
                                 },
                                 isUploading = uiState.isUploading &&
                                     selectedPointId == locationPhotos.pointId
@@ -446,13 +443,6 @@ private fun PhotoItem(
                         .data(photo.imageUrl)
                         .crossfade(true)
                         .build(),
-                    contentDescription = photo.description,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else if (photo.imageRes != 0) {
-                Image(
-                    painter = painterResource(id = photo.imageRes),
                     contentDescription = photo.description,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop

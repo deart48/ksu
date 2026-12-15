@@ -29,9 +29,8 @@ import com.example.myvoronesh.features.quests.EmptyQuestsDialog
 import com.example.myvoronesh.features.quests.QuestDialog
 import com.example.myvoronesh.features.quests.QuestsScreen
 import com.example.myvoronesh.features.quests.QuestsViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun MapScreen(
     onLogout: () -> Unit,

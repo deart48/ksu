@@ -1,10 +1,5 @@
 package com.example.myvoronesh.features.profile
 
-import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,18 +31,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.platform.rememberMediaPicker
 import com.example.myvoronesh.core.ui.theme.LinkBlueDark
 import com.example.myvoronesh.core.ui.theme.LinkBlueLight
 import com.example.myvoronesh.core.ui.theme.ThemeManager
 import com.example.myvoronesh.core.ui.theme.Yelloww
-import com.example.myvoronesh.profile.utils.formatBirthDate
-import org.koin.androidx.compose.koinViewModel
+import com.example.myvoronesh.core.utils.formatBirthDate
+import org.koin.compose.viewmodel.koinViewModel
 import org.koin.compose.koinInject
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun ProfileScreen(
     onBackClick: () -> Unit,
@@ -60,10 +56,8 @@ fun ProfileScreen(
     val context = LocalContext.current
     val linkColor = if (themeManager.isDarkTheme) LinkBlueDark else LinkBlueLight
 
-    val avatarPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.uploadAvatar(it) }
+    val pickAvatar = rememberMediaPicker { pickedImage ->
+        pickedImage?.let { viewModel.uploadAvatar(it) }
     }
 
     LaunchedEffect(uiState.successMessage) {
@@ -139,7 +133,7 @@ fun ProfileScreen(
                     .size(160.dp)
                     .clip(CircleShape)
                     .background(Yelloww)
-                    .clickable { avatarPickerLauncher.launch("image/*") }
+                    .clickable { pickAvatar() }
                     .padding(4.dp),
                 contentAlignment = Alignment.Center
             ) {

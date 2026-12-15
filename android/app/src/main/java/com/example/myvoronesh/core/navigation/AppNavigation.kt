@@ -1,7 +1,5 @@
 package com.example.myvoronesh.core.navigation
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
@@ -17,7 +15,6 @@ import com.example.myvoronesh.features.auth.RegistrationScreen
 import com.example.myvoronesh.features.map.MapScreen
 import org.koin.compose.koinInject
 
-@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun AppNavigation(
     navController: NavHostController = rememberNavController(),

@@ -21,6 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myvoronesh.R
+import com.example.myvoronesh.core.platform.NativeVoronezhMap
+import com.example.myvoronesh.core.platform.MapPin
+import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
+import com.example.myvoronesh.core.ui.theme.QuestPalette
 import com.example.myvoronesh.features.map.MapViewModel
 
 @Composable
@@ -31,12 +35,28 @@ fun MapContent(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isDark = MyVoroneshTheme.colors.isDark
+    val pins = uiState.visiblePoints.map { point ->
+        MapPin(
+            id = point.id,
+            questId = point.questId,
+            title = point.title,
+            latitude = point.latitude,
+            longitude = point.longitude,
+            visited = point.visited,
+            accentColorHex = QuestPalette.accentHexFor(point.questId, isDark),
+            isSelected = uiState.selectedPoint?.id == point.id
+        )
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        YandexMapView(
-            points = uiState.visiblePoints,
+        NativeVoronezhMap(
+            pins = pins,
+            routePoints = uiState.activeRoutePoints,
+            userLocation = null,
+            focusTarget = uiState.focusTarget,
             mapUpdateTrigger = mapUpdateTrigger,
-            onPointClick = viewModel::onPointClick,
+            onPinClick = viewModel::onPinSelected,
             modifier = Modifier.fillMaxSize()
         )
 
