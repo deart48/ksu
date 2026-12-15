@@ -64,6 +64,8 @@
     <!-- Map & Points -->
     <string name="map_quests_cd">Quests</string>
     <string name="map_points_count">Points: %1$d</string>
+    <string name="map_unavailable_title">Map is unavailable</string>
+    <string name="map_unavailable_subtitle">Configure MAPKIT_API_KEY in local.properties to enable Yandex MapKit.</string>
     <string name="point_address_unknown">Address not specified</string>
     <string name="point_visited_label">Visited</string>
     <string name="point_your_photos">Your photos</string>

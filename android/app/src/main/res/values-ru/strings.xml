@@ -64,6 +64,8 @@
     <!-- Map & Points -->
     <string name="map_quests_cd">Квесты</string>
     <string name="map_points_count">Точек: %1$d</string>
+    <string name="map_unavailable_title">Карта недоступна</string>
+    <string name="map_unavailable_subtitle">Укажите MAPKIT_API_KEY в local.properties, чтобы включить Яндекс Карты.</string>
     <string name="point_address_unknown">Адрес не указан</string>
     <string name="point_visited_label">Посетил</string>
     <string name="point_your_photos">Ваши фото</string>

@@ -2,14 +2,29 @@ package com.example.myvoronesh.features.map.components
 
 import android.graphics.PointF
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.myvoronesh.BuildConfig
+import com.example.myvoronesh.MyVoroneshApplication
 import com.example.myvoronesh.R
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.yandex.mapkit.Animation
@@ -33,6 +48,46 @@ fun YandexMapView(
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapKitReady = remember(context) {
+        MyVoroneshApplication.ensureMapKitInitialized(context)
+    }
+
+    if (!mapKitReady) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.map_unavailable_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = stringResource(R.string.map_unavailable_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+        return
+    }
 
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var isMapReady by remember { mutableStateOf(false) }
@@ -47,18 +102,6 @@ fun YandexMapView(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            try {
-                if (!MapKitFactory.getInstance().isValid) {
-                    val apiKey = BuildConfig.MAPKIT_API_KEY
-                    if (apiKey.isNotBlank()) {
-                        MapKitFactory.setApiKey(apiKey)
-                        MapKitFactory.initialize(ctx)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("MapDebug", "MapKit init error: ${e.message}")
-            }
-
             MapView(ctx).apply {
                 map.move(
                     CameraPosition(initialPosition, initialZoom, 0f, 0f),
@@ -150,15 +193,19 @@ fun YandexMapView(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    runCatching {
-                        MapKitFactory.getInstance().onStart()
-                        mapView?.onStart()
+                    if (MyVoroneshApplication.isMapKitInitialized) {
+                        runCatching {
+                            MapKitFactory.getInstance().onStart()
+                            mapView?.onStart()
+                        }
                     }
                 }
                 Lifecycle.Event.ON_STOP -> {
-                    runCatching {
-                        mapView?.onStop()
-                        MapKitFactory.getInstance().onStop()
+                    if (MyVoroneshApplication.isMapKitInitialized) {
+                        runCatching {
+                            mapView?.onStop()
+                            MapKitFactory.getInstance().onStop()
+                        }
                     }
                 }
                 else -> {}

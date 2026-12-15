@@ -1,6 +1,8 @@
 package com.example.myvoronesh
 
 import android.app.Application
+import android.content.Context
+import android.util.Log
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.example.myvoronesh.di.appModule
@@ -15,24 +17,41 @@ class MyVoroneshApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        initMapKit()
+        ensureMapKitInitialized(this)
         startKoin {
             androidContext(this@MyVoroneshApplication)
             modules(appModule)
         }
     }
 
-    private fun initMapKit() {
-        try {
+    override fun newImageLoader(): ImageLoader = imageLoader
+
+    companion object {
+        private const val TAG = "MyVoroneshApp"
+
+        @Volatile
+        var isMapKitInitialized: Boolean = false
+            private set
+
+        @Synchronized
+        fun ensureMapKitInitialized(context: Context): Boolean {
+            if (isMapKitInitialized) return true
+
             val apiKey = BuildConfig.MAPKIT_API_KEY
-            if (apiKey.isNotBlank()) {
-                MapKitFactory.setApiKey(apiKey)
-                MapKitFactory.initialize(this)
+            if (apiKey.isBlank()) {
+                Log.w(TAG, "MAPKIT_API_KEY is blank; skipping MapKit initialization.")
+                return false
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+
+            return try {
+                MapKitFactory.setApiKey(apiKey)
+                MapKitFactory.initialize(context.applicationContext)
+                isMapKitInitialized = true
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "MapKit initialization failed", t)
+                false
+            }
         }
     }
-
-    override fun newImageLoader(): ImageLoader = imageLoader
 }

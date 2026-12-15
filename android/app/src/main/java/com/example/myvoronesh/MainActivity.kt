@@ -38,18 +38,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        try {
-            MapKitFactory.getInstance()?.onStart()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        if (MyVoroneshApplication.isMapKitInitialized) {
+            try {
+                MapKitFactory.getInstance()?.onStart()
+            } catch (t: Throwable) {
+                t.printStackTrace()
+            }
         }
     }
 
     override fun onStop() {
-        try {
-            MapKitFactory.getInstance()?.onStop()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        if (MyVoroneshApplication.isMapKitInitialized) {
+            try {
+                MapKitFactory.getInstance()?.onStop()
+            } catch (t: Throwable) {
+                t.printStackTrace()
+            }
         }
         super.onStop()
     }
