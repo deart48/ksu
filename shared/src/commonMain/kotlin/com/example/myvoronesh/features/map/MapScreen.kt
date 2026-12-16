@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
@@ -63,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.myvoronesh.core.platform.AudioGuidePlayer
@@ -96,6 +95,7 @@ import com.example.myvoronesh.core.ui.theme.QuestPalette
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.PhotoDto
+import com.example.myvoronesh.features.discovery.GeoCheckInFeedbackBanner
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.QuestsViewModel
 import com.example.myvoronesh.features.quests.models.Quest
@@ -105,9 +105,11 @@ import myvoronesh.shared.generated.resources.common_cancel
 import myvoronesh.shared.generated.resources.common_close
 import myvoronesh.shared.generated.resources.common_delete
 import myvoronesh.shared.generated.resources.common_done
+import myvoronesh.shared.generated.resources.map_catalog_chip
 import myvoronesh.shared.generated.resources.map_empty_cta
 import myvoronesh.shared.generated.resources.map_empty_subtitle
 import myvoronesh.shared.generated.resources.map_empty_title
+import myvoronesh.shared.generated.resources.map_feed_chip
 import myvoronesh.shared.generated.resources.map_legend_ahead
 import myvoronesh.shared.generated.resources.map_legend_visited
 import myvoronesh.shared.generated.resources.map_points_count
@@ -124,6 +126,7 @@ import myvoronesh.shared.generated.resources.point_audio_listen
 import myvoronesh.shared.generated.resources.point_audio_stop
 import myvoronesh.shared.generated.resources.point_more_details
 import myvoronesh.shared.generated.resources.point_photo_fullscreen_cd
+import myvoronesh.shared.generated.resources.point_photo_make_public
 import myvoronesh.shared.generated.resources.point_photos_count
 import myvoronesh.shared.generated.resources.point_uploading_photo
 import myvoronesh.shared.generated.resources.point_visited_label
@@ -254,7 +257,7 @@ fun MapScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Для вас",
+                                text = stringResource(Res.string.map_feed_chip),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tokens.text
                             )
@@ -321,9 +324,9 @@ fun MapScreen(
                             Box(
                                 modifier = Modifier
                                     .size(9.dp)
-                                .clip(CircleShape)
-                                .background(tokens.success)
-                        )
+                                    .clip(CircleShape)
+                                    .background(tokens.success)
+                            )
                             Text(
                                 text = stringResource(Res.string.map_legend_visited),
                                 style = MaterialTheme.typography.labelSmall,
@@ -352,7 +355,7 @@ fun MapScreen(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "Каталог",
+                                text = stringResource(Res.string.map_catalog_chip),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = tokens.text
                             )
@@ -438,8 +441,12 @@ fun MapScreen(
         val selectedPoint = mapState.selectedPoint
         if (selectedPoint != null) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val feedback = mapState.geoFeedback?.takeIf { it.pointId == selectedPoint.id }
             ModalBottomSheet(
-                onDismissRequest = { mapViewModel.dismissBottomSheet() },
+                onDismissRequest = {
+                    mapViewModel.clearGeoFeedback()
+                    mapViewModel.dismissBottomSheet()
+                },
                 sheetState = sheetState,
                 containerColor = tokens.card,
                 contentColor = tokens.text,
@@ -449,6 +456,7 @@ fun MapScreen(
                     point = selectedPoint,
                     isFavorite = selectedPoint.id in favoriteIds,
                     inRoute = selectedPoint.id in routeBasketIds,
+                    geoFeedback = feedback,
                     onToggleVisited = { visited ->
                         mapViewModel.toggleVisited(selectedPoint.id, visited)
                         onRefreshAlbumAndGoals()
@@ -490,6 +498,7 @@ private fun PointBottomSheetContent(
     point: QuestPoint,
     isFavorite: Boolean,
     inRoute: Boolean,
+    geoFeedback: GeoCheckInFeedback?,
     onToggleVisited: (Boolean) -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleRoute: () -> Unit,
@@ -500,17 +509,19 @@ private fun PointBottomSheetContent(
 ) {
     val tokens = MyVoroneshTheme.colors
     val questAccent = QuestPalette.accentFor(point.questId, tokens.isDark)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
 
     val playingPointId by audioPlayer.playingPointId.collectAsState()
     val isAudioPlaying = playingPointId == point.id
 
     var photos by remember(point.id) { mutableStateOf<List<PhotoDto>>(emptyList()) }
     var isUploading by remember { mutableStateOf(false) }
+    var uploadPublic by remember { mutableStateOf(true) }
     var lightboxUrl by remember { mutableStateOf<String?>(null) }
     var photoToDelete by remember { mutableStateOf<PhotoDto?>(null) }
 
     LaunchedEffect(point.id) {
+        runCatching { apiService.recordPoiView(point.id) }
         runCatching { apiService.getPointPhotos(point.id) }
             .onSuccess { res ->
                 if (res.success && res.data != null) {
@@ -533,7 +544,8 @@ private fun PointBottomSheetContent(
                     apiService.uploadPhoto(
                         pointId = point.id,
                         description = point.title,
-                        image = picked
+                        image = picked,
+                        isPublic = uploadPublic
                     )
                 }.onSuccess {
                     runCatching { apiService.getPointPhotos(point.id) }
@@ -669,6 +681,10 @@ private fun PointBottomSheetContent(
             }
         }
 
+        if (geoFeedback != null) {
+            GeoCheckInFeedbackBanner(feedback = geoFeedback)
+        }
+
         Text(
             text = point.description,
             style = MaterialTheme.typography.bodyMedium,
@@ -772,6 +788,22 @@ private fun PointBottomSheetContent(
             )
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(Res.string.point_photo_make_public),
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.muted
+            )
+            DesignSwitch(
+                checked = uploadPublic,
+                onCheckedChange = { uploadPublic = it }
+            )
+        }
+
         if (isUploading) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -814,16 +846,17 @@ private fun PointBottomSheetContent(
             }
 
             items(photos, key = { it.id }) { photo ->
-                val resolved = MediaUrlResolver.resolve(photo.fullUrl, photo.photoUrl)
+                val full = MediaUrlResolver.resolve(photo.fullUrl, photo.photoUrl)
+                val thumb = MediaUrlResolver.resolve(photo.thumbnailFullUrl, photo.thumbnailUrl) ?: full
                 Box(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, tokens.lineStrong, RoundedCornerShape(16.dp))
-                        .clickable { if (resolved != null) lightboxUrl = resolved }
+                        .clickable { if (full != null) lightboxUrl = full }
                 ) {
                     TonedRemoteImage(
-                        model = resolved,
+                        model = thumb,
                         contentDescription = photo.description,
                         modifier = Modifier.fillMaxSize()
                     )

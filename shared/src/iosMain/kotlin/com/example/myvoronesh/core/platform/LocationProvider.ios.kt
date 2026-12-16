@@ -29,7 +29,10 @@ actual class PlatformLocationProvider : LocationProvider {
     private val delegate = object : NSObject(), CLLocationManagerDelegateProtocol {
         override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
             val latest = didUpdateLocations.lastOrNull() as? CLLocation ?: return
-            val point = latest.coordinate.useContents { GeoPoint(latitude, longitude) }
+            val accuracy = latest.horizontalAccuracy.takeIf { it >= 0.0 }
+            val point = latest.coordinate.useContents {
+                GeoPoint(latitude = latitude, longitude = longitude, accuracyMeters = accuracy)
+            }
             _currentLocation.value = point
         }
 

@@ -36,10 +36,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddRoad
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
@@ -47,8 +47,11 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,7 +97,7 @@ import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
 import com.example.myvoronesh.core.ui.theme.QuestPalette
 import com.example.myvoronesh.core.utils.formatDistanceMeters
 import com.example.myvoronesh.core.utils.haversineDistanceMeters
-import com.example.myvoronesh.data.local.QuestThemeCatalog
+import com.example.myvoronesh.features.map.GeoCheckInFeedback
 import com.example.myvoronesh.features.map.MapViewModel
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.QuestsViewModel
@@ -104,14 +108,24 @@ import myvoronesh.shared.generated.resources.catalog_title
 import myvoronesh.shared.generated.resources.catalog_view_list
 import myvoronesh.shared.generated.resources.catalog_view_map
 import myvoronesh.shared.generated.resources.common_back
+import myvoronesh.shared.generated.resources.common_minutes_short
 import myvoronesh.shared.generated.resources.common_skip
 import myvoronesh.shared.generated.resources.feed_curated_eyebrow
 import myvoronesh.shared.generated.resources.feed_hero
 import myvoronesh.shared.generated.resources.feed_open_catalog
 import myvoronesh.shared.generated.resources.feed_open_route_builder
+import myvoronesh.shared.generated.resources.feed_rating_label
 import myvoronesh.shared.generated.resources.feed_recommended_eyebrow
 import myvoronesh.shared.generated.resources.feed_search_placeholder
+import myvoronesh.shared.generated.resources.feed_strategy_content
+import myvoronesh.shared.generated.resources.feed_strategy_hybrid
 import myvoronesh.shared.generated.resources.feed_title
+import myvoronesh.shared.generated.resources.geo_checkin_accuracy
+import myvoronesh.shared.generated.resources.geo_checkin_manual
+import myvoronesh.shared.generated.resources.geo_checkin_rejected_distance
+import myvoronesh.shared.generated.resources.geo_checkin_rejected_teleport
+import myvoronesh.shared.generated.resources.geo_checkin_rejected_title
+import myvoronesh.shared.generated.resources.geo_checkin_verified
 import myvoronesh.shared.generated.resources.interests_eyebrow
 import myvoronesh.shared.generated.resources.interests_hero
 import myvoronesh.shared.generated.resources.interests_save_cta
@@ -120,25 +134,41 @@ import myvoronesh.shared.generated.resources.poi_detail_add_to_route
 import myvoronesh.shared.generated.resources.poi_detail_coordinates
 import myvoronesh.shared.generated.resources.poi_detail_duration
 import myvoronesh.shared.generated.resources.poi_detail_in_route
+import myvoronesh.shared.generated.resources.poi_rate_notes_placeholder
+import myvoronesh.shared.generated.resources.poi_rate_saved
+import myvoronesh.shared.generated.resources.poi_rate_submit
+import myvoronesh.shared.generated.resources.poi_rate_your_visit
+import myvoronesh.shared.generated.resources.poi_reviews_empty
+import myvoronesh.shared.generated.resources.poi_reviews_title
 import myvoronesh.shared.generated.resources.point_address_unknown
 import myvoronesh.shared.generated.resources.point_audio_listen
 import myvoronesh.shared.generated.resources.point_audio_stop
 import myvoronesh.shared.generated.resources.point_visited_label
+import myvoronesh.shared.generated.resources.route_algo_exact
+import myvoronesh.shared.generated.resources.route_algo_label
+import myvoronesh.shared.generated.resources.route_algo_nn
+import myvoronesh.shared.generated.resources.route_algo_two_opt
 import myvoronesh.shared.generated.resources.route_builder_browse_cta
 import myvoronesh.shared.generated.resources.route_builder_empty_subtitle
 import myvoronesh.shared.generated.resources.route_builder_empty_title
 import myvoronesh.shared.generated.resources.route_builder_hero
-import myvoronesh.shared.generated.resources.route_builder_optimize
 import myvoronesh.shared.generated.resources.route_builder_start
 import myvoronesh.shared.generated.resources.route_builder_title
-import myvoronesh.shared.generated.resources.route_nav_completed_title
+import myvoronesh.shared.generated.resources.route_comparison_row
+import myvoronesh.shared.generated.resources.route_comparison_title
+import myvoronesh.shared.generated.resources.route_default_name
 import myvoronesh.shared.generated.resources.route_nav_finish
 import myvoronesh.shared.generated.resources.route_nav_mark_visited
 import myvoronesh.shared.generated.resources.route_nav_next_stop
 import myvoronesh.shared.generated.resources.route_nav_title
+import myvoronesh.shared.generated.resources.route_optimize_action
+import myvoronesh.shared.generated.resources.route_save_cta
+import myvoronesh.shared.generated.resources.route_save_title_placeholder
+import myvoronesh.shared.generated.resources.route_saved_toast
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import kotlin.math.roundToInt
 
 // 1. InterestsOnboardingScreen
 @OptIn(ExperimentalLayoutApi::class)
@@ -150,7 +180,12 @@ fun InterestsOnboardingScreen(
     discoveryViewModel: DiscoveryViewModel = koinViewModel()
 ) {
     val selected by discoveryViewModel.selectedInterests.collectAsState()
+    val themes by discoveryViewModel.availableThemes.collectAsState()
     val tokens = MyVoroneshTheme.colors
+
+    LaunchedEffect(Unit) {
+        discoveryViewModel.loadTagsAndInterests()
+    }
 
     AmbientGlowBackground {
         Column(
@@ -188,8 +223,7 @@ fun InterestsOnboardingScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable {
-                                discoveryViewModel.completeInterestsOnboarding()
-                                onDone()
+                                discoveryViewModel.completeInterestsOnboarding { onDone() }
                             }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -215,7 +249,7 @@ fun InterestsOnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    QuestThemeCatalog.themes.forEach { theme ->
+                    themes.forEach { theme ->
                         val active = theme.id in selected
                         val accent = QuestPalette.accentFor(theme.id, tokens.isDark)
                         Surface(
@@ -269,8 +303,7 @@ fun InterestsOnboardingScreen(
             PrimaryPillButton(
                 text = stringResource(Res.string.interests_save_cta),
                 onClick = {
-                    discoveryViewModel.completeInterestsOnboarding()
-                    onDone()
+                    discoveryViewModel.completeInterestsOnboarding { onDone() }
                 },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -297,19 +330,28 @@ fun HomeFeedScreen(
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
     val searchQuery by discoveryViewModel.searchQuery.collectAsState()
     val userLocation by discoveryViewModel.userLocation.collectAsState()
+    val feedResponse by discoveryViewModel.feedResponse.collectAsState()
+    val isFeedLoading by discoveryViewModel.isFeedLoading.collectAsState()
     val tokens = MyVoroneshTheme.colors
 
     LaunchedEffect(Unit) {
         discoveryViewModel.refreshLocation()
+        discoveryViewModel.loadTagsAndInterests()
+        discoveryViewModel.loadFeed()
     }
 
-    val ranked = remember(mapState.questPoints, interests, userLocation, searchQuery) {
+    LaunchedEffect(interests, userLocation) {
+        discoveryViewModel.loadFeed()
+    }
+
+    val ranked = remember(mapState.questPoints, interests, userLocation, searchQuery, feedResponse) {
         val base = discoveryViewModel.rankFeed(mapState.questPoints)
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) base else base.filter {
             it.point.title.lowercase().contains(q) ||
                 it.point.description.lowercase().contains(q) ||
-                (it.point.address?.lowercase()?.contains(q) == true)
+                (it.point.address?.lowercase()?.contains(q) == true) ||
+                it.tags.any { tag -> tag.lowercase().contains(q) }
         }
     }
 
@@ -377,6 +419,25 @@ fun HomeFeedScreen(
                         ),
                         uppercase = true
                     )
+                    if (feedResponse != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = tokens.card2,
+                            border = BorderStroke(1.dp, tokens.lineStrong)
+                        ) {
+                            Text(
+                                text = if (feedResponse!!.switchingThresholdMet) {
+                                    stringResource(Res.string.feed_strategy_hybrid)
+                                } else {
+                                    stringResource(Res.string.feed_strategy_content)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.yellow,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -448,7 +509,10 @@ fun HomeFeedScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${quest.estimatedTimeMinutes} мин",
+                                            text = stringResource(
+                                                Res.string.common_minutes_short,
+                                                quest.estimatedTimeMinutes
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = tokens.muted
                                         )
@@ -461,13 +525,29 @@ fun HomeFeedScreen(
             }
 
             item {
-                SectionEyebrow(text = stringResource(Res.string.feed_recommended_eyebrow))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionEyebrow(text = stringResource(Res.string.feed_recommended_eyebrow))
+                    if (isFeedLoading) {
+                        CircularProgressIndicator(
+                            color = tokens.yellow,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
 
             items(ranked, key = { it.point.id }) { scored ->
                 PoiCardRow(
                     point = scored.point,
                     distanceMeters = scored.distanceMeters,
+                    reason = scored.reason,
+                    averageRating = scored.averageRating,
+                    ratingsCount = scored.ratingsCount,
                     isFavorite = scored.point.id in favoriteIds,
                     inRoute = scored.point.id in basketIds,
                     onClick = { onOpenPoiDetail(scored.point.id) },
@@ -495,6 +575,7 @@ fun CatalogScreen(
     mapViewModel: MapViewModel = koinViewModel()
 ) {
     val mapState by mapViewModel.uiState.collectAsState()
+    val themes by discoveryViewModel.availableThemes.collectAsState()
     val searchQuery by discoveryViewModel.searchQuery.collectAsState()
     val selectedTheme by discoveryViewModel.selectedThemeFilter.collectAsState()
     val isMapMode by discoveryViewModel.catalogMapMode.collectAsState()
@@ -502,6 +583,10 @@ fun CatalogScreen(
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
     val userLocation by discoveryViewModel.userLocation.collectAsState()
     val tokens = MyVoroneshTheme.colors
+
+    LaunchedEffect(Unit) {
+        discoveryViewModel.loadTagsAndInterests()
+    }
 
     val filteredPoints = remember(mapState.questPoints, searchQuery, selectedTheme) {
         mapState.questPoints.filter { pt ->
@@ -624,7 +709,7 @@ fun CatalogScreen(
                         }
                     }
 
-                    items(QuestThemeCatalog.themes, key = { it.id }) { theme ->
+                    items(themes, key = { it.id }) { theme ->
                         val active = selectedTheme == theme.id
                         Surface(
                             onClick = {
@@ -685,6 +770,9 @@ fun CatalogScreen(
                         PoiCardRow(
                             point = pt,
                             distanceMeters = distance,
+                            reason = null,
+                            averageRating = null,
+                            ratingsCount = 0,
                             isFavorite = pt.id in favoriteIds,
                             inRoute = pt.id in basketIds,
                             onClick = { onOpenPoiDetail(pt.id) },
@@ -717,16 +805,33 @@ fun PoiDetailScreen(
     val mapState by mapViewModel.uiState.collectAsState()
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
     val basketIds by discoveryViewModel.basketPointIds.collectAsState()
+    val reviewsMap by discoveryViewModel.pointReviews.collectAsState()
+    val isSubmittingReview by discoveryViewModel.isSubmittingReview.collectAsState()
     val tokens = MyVoroneshTheme.colors
 
     val point = mapState.questPoints.find { it.id == pointId }
         ?: mapState.visiblePoints.find { it.id == pointId }
 
+    val reviewsData = reviewsMap[pointId]
+    var selectedRating by remember(pointId) { mutableIntStateOf(5) }
+    var reviewNotes by remember(pointId) { mutableStateOf("") }
+    var reviewFeedback by remember(pointId) { mutableStateOf<String?>(null) }
+    val reviewSavedLabel = stringResource(Res.string.poi_rate_saved)
+
     val playingPointId by audioPlayer.playingPointId.collectAsState()
     val isAudioPlaying = playingPointId == point?.id
 
+    LaunchedEffect(pointId) {
+        discoveryViewModel.refreshLocation()
+        discoveryViewModel.recordPoiView(pointId)
+        discoveryViewModel.loadPointReviews(pointId)
+    }
+
     DisposableEffect(pointId) {
-        onDispose { audioPlayer.stop() }
+        onDispose {
+            audioPlayer.stop()
+            mapViewModel.clearGeoFeedback()
+        }
     }
 
     AmbientGlowBackground {
@@ -746,6 +851,7 @@ fun PoiDetailScreen(
             val isFavorite = point.id in favoriteIds
             val inRoute = point.id in basketIds
             val accent = QuestPalette.accentFor(point.questId, tokens.isDark)
+            val geoFeedback = mapState.geoFeedback?.takeIf { it.pointId == point.id }
 
             Column(
                 modifier = Modifier
@@ -880,6 +986,10 @@ fun PoiDetailScreen(
                         }
                     }
 
+                    if (geoFeedback != null) {
+                        GeoCheckInFeedbackBanner(feedback = geoFeedback)
+                    }
+
                     Text(
                         text = point.description,
                         style = MaterialTheme.typography.bodyLarge,
@@ -960,6 +1070,155 @@ fun PoiDetailScreen(
                             )
                         }
                     }
+
+                    // Reviews & Rating section
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = tokens.card,
+                        border = BorderStroke(1.dp, tokens.lineStrong),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.poi_reviews_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = tokens.text,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (reviewsData?.averageRating != null) {
+                                    val formatted = formatOneDecimal(reviewsData.averageRating)
+                                    Text(
+                                        text = stringResource(
+                                            Res.string.feed_rating_label,
+                                            formatted,
+                                            reviewsData.ratingsCount
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = tokens.yellow,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = stringResource(Res.string.poi_rate_your_visit),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tokens.muted
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (star in 1..5) {
+                                    val active = star <= selectedRating
+                                    IconButton(
+                                        onClick = { selectedRating = star },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (active) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                            contentDescription = null,
+                                            tint = if (active) tokens.yellow else tokens.muted,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            DesignInputField(
+                                value = reviewNotes,
+                                onValueChange = {
+                                    reviewNotes = it
+                                    reviewFeedback = null
+                                },
+                                placeholder = stringResource(Res.string.poi_rate_notes_placeholder)
+                            )
+
+                            PrimaryPillButton(
+                                text = stringResource(Res.string.poi_rate_submit),
+                                isLoading = isSubmittingReview,
+                                height = 44.dp,
+                                onClick = {
+                                    discoveryViewModel.submitPointRating(
+                                        pointId = point.id,
+                                        rating = selectedRating,
+                                        notes = reviewNotes
+                                    ) { ok, err ->
+                                        reviewFeedback = if (ok) {
+                                            reviewNotes = ""
+                                            reviewSavedLabel
+                                        } else {
+                                            err
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            if (!reviewFeedback.isNullOrBlank()) {
+                                Text(
+                                    text = reviewFeedback!!,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tokens.yellow
+                                )
+                            }
+
+                            val reviews = reviewsData?.reviews.orEmpty()
+                            if (reviews.isEmpty()) {
+                                Text(
+                                    text = stringResource(Res.string.poi_reviews_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.muted
+                                )
+                            } else {
+                                reviews.take(5).forEach { review ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = tokens.card2,
+                                        border = BorderStroke(1.dp, tokens.line),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = review.userName,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = tokens.text,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "★ ${review.rating}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = tokens.yellow,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            if (!review.notes.isNullOrBlank()) {
+                                                Text(
+                                                    text = review.notes,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = tokens.muted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Box(
@@ -1000,14 +1259,24 @@ fun RouteBuilderScreen(
     val mapState by mapViewModel.uiState.collectAsState()
     val basketIds by discoveryViewModel.basketPointIds.collectAsState()
     val userLocation by discoveryViewModel.userLocation.collectAsState()
+    val selectedAlgo by discoveryViewModel.selectedTspAlgorithm.collectAsState()
+    val optimizationResult by discoveryViewModel.optimizationResult.collectAsState()
+    val isOptimizing by discoveryViewModel.isOptimizing.collectAsState()
+    val isSavingRoute by discoveryViewModel.isSavingRoute.collectAsState()
     val tokens = MyVoroneshTheme.colors
+
+    var routeTitle by remember { mutableStateOf("") }
+    var routeSavedNotice by remember { mutableStateOf(false) }
 
     val basketPoints = remember(mapState.questPoints, basketIds) {
         discoveryViewModel.basketPoints(mapState.questPoints)
     }
-    val totalDistance = remember(basketPoints, userLocation) {
-        discoveryViewModel.basketTotalDistanceMeters(mapState.questPoints)
+    val totalDistance = remember(basketPoints, userLocation, optimizationResult) {
+        optimizationResult?.totalDistanceMeters
+            ?: discoveryViewModel.basketTotalDistanceMeters(mapState.questPoints)
     }
+
+    val defaultRouteTitle = stringResource(Res.string.route_default_name, basketPoints.size)
 
     AmbientGlowBackground {
         Column(
@@ -1016,7 +1285,7 @@ fun RouteBuilderScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1184,15 +1453,140 @@ fun RouteBuilderScreen(
                             }
                         }
                     }
+
+                    if (basketPoints.size >= 2) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = tokens.card,
+                                border = BorderStroke(1.dp, tokens.lineStrong),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.route_algo_label),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = tokens.text,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val algorithms = buildList {
+                                        add("nn" to stringResource(Res.string.route_algo_nn))
+                                        add("2-opt" to stringResource(Res.string.route_algo_two_opt))
+                                        if (basketPoints.size <= 14) {
+                                            add("exact" to stringResource(Res.string.route_algo_exact))
+                                        }
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(algorithms) { (algoId, label) ->
+                                            val active = selectedAlgo == algoId
+                                            Surface(
+                                                onClick = { discoveryViewModel.setTspAlgorithm(algoId) },
+                                                shape = CircleShape,
+                                                color = if (active) tokens.yellow else tokens.card2,
+                                                contentColor = if (active) tokens.onYellow else tokens.text,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (active) tokens.yellow else tokens.lineStrong
+                                                )
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (optimizationResult != null && optimizationResult!!.comparisons.isNotEmpty()) {
+                                        Text(
+                                            text = stringResource(Res.string.route_comparison_title),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = tokens.muted
+                                        )
+                                        optimizationResult!!.comparisons.forEach { cmp ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = stringResource(
+                                                        Res.string.route_comparison_row,
+                                                        cmp.algorithm,
+                                                        formatDistanceMeters(cmp.totalDistanceMeters),
+                                                        cmp.improvementVsOriginalPercent.roundToInt().coerceAtLeast(0)
+                                                    ),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (cmp.algorithm == optimizationResult!!.algorithmUsed) {
+                                                        tokens.yellow
+                                                    } else {
+                                                        tokens.text
+                                                    },
+                                                    fontWeight = if (cmp.algorithm == optimizationResult!!.algorithmUsed) {
+                                                        FontWeight.Bold
+                                                    } else {
+                                                        FontWeight.Normal
+                                                    }
+                                                )
+                                                Text(
+                                                    text = "${formatOneDecimal(cmp.computationTimeMs)} ms",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = tokens.muted
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    DesignInputField(
+                                        value = routeTitle,
+                                        onValueChange = {
+                                            routeTitle = it
+                                            routeSavedNotice = false
+                                        },
+                                        placeholder = stringResource(Res.string.route_save_title_placeholder)
+                                    )
+
+                                    GhostPillButton(
+                                        text = stringResource(Res.string.route_save_cta),
+                                        onClick = {
+                                            val finalTitle = routeTitle.trim().ifBlank { defaultRouteTitle }
+                                            discoveryViewModel.saveCurrentRoute(finalTitle, basketPoints) {
+                                                routeSavedNotice = true
+                                            }
+                                        },
+                                        height = 44.dp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    if (routeSavedNotice && !isSavingRoute) {
+                                        Text(
+                                            text = stringResource(Res.string.route_saved_toast),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = tokens.success
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (basketPoints.size >= 3) {
                         GhostPillButton(
-                            text = stringResource(Res.string.route_builder_optimize),
-                            onClick = { discoveryViewModel.optimizeRoute(mapState.questPoints) },
+                            text = stringResource(Res.string.route_optimize_action, selectedAlgo),
+                            onClick = { discoveryViewModel.optimizeRouteWithServer(mapState.questPoints) },
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    if (isOptimizing) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = tokens.yellow, modifier = Modifier.size(22.dp))
+                        }
                     }
                     PrimaryPillButton(
                         text = stringResource(Res.string.route_builder_start),
@@ -1226,11 +1620,16 @@ fun RouteNavigationScreen(
         discoveryViewModel.refreshLocation()
     }
 
+    DisposableEffect(Unit) {
+        onDispose { mapViewModel.clearGeoFeedback() }
+    }
+
     val routePoints = remember(mapState.questPoints, basketIds) {
         discoveryViewModel.basketPoints(mapState.questPoints)
     }
     val safeStep = activeStep.coerceIn(0, (routePoints.size - 1).coerceAtLeast(0))
     val currentStop = routePoints.getOrNull(safeStep)
+    val defaultRouteTitle = stringResource(Res.string.route_default_name, routePoints.size)
 
     val liveDistance = remember(currentStop, userLocation) {
         if (currentStop != null && userLocation != null) {
@@ -1316,6 +1715,7 @@ fun RouteNavigationScreen(
         }
 
         if (currentStop != null) {
+            val geoFeedback = mapState.geoFeedback?.takeIf { it.pointId == currentStop.id }
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = tokens.card,
@@ -1337,30 +1737,43 @@ fun RouteNavigationScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         SectionEyebrow(text = stringResource(Res.string.route_nav_next_stop))
-                        if (liveDistance != null) {
-                            Surface(
-                                shape = CircleShape,
-                                color = tokens.yellow,
-                                contentColor = tokens.onYellow
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            userLocation?.accuracyMeters?.let { acc ->
+                                Text(
+                                    text = stringResource(Res.string.geo_checkin_accuracy, acc.roundToInt()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.muted
+                                )
+                            }
+                            if (liveDistance != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = tokens.yellow,
+                                    contentColor = tokens.onYellow
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MyLocation,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = formatDistanceMeters(liveDistance),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MyLocation,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = formatDistanceMeters(liveDistance),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    if (geoFeedback != null) {
+                        GeoCheckInFeedbackBanner(feedback = geoFeedback)
                     }
 
                     Text(
@@ -1393,8 +1806,7 @@ fun RouteNavigationScreen(
                                     mapViewModel.toggleVisited(currentStop.id, true)
                                 }
                                 if (isLastStop) {
-                                    val title = "Маршрут (${routePoints.size} точек)"
-                                    discoveryViewModel.completeActiveRoute(title, routePoints)
+                                    discoveryViewModel.completeActiveRoute(defaultRouteTitle, routePoints)
                                     onCompleted()
                                 } else {
                                     discoveryViewModel.setActiveNavStep(safeStep + 1)
@@ -1410,9 +1822,71 @@ fun RouteNavigationScreen(
 }
 
 @Composable
+fun GeoCheckInFeedbackBanner(feedback: GeoCheckInFeedback) {
+    val tokens = MyVoroneshTheme.colors
+    val isRejected = !feedback.accepted
+    val borderColor = if (isRejected) tokens.danger else tokens.success
+    val bgColor = borderColor.copy(alpha = 0.14f)
+
+    val message = when {
+        isRejected && feedback.plausibilityStatus == "TELEPORT_SUSPECTED" -> {
+            val kmh = ((feedback.speedFromPreviousMps ?: 0.0) * 3.6)
+            stringResource(Res.string.geo_checkin_rejected_teleport, formatOneDecimal(kmh))
+        }
+        isRejected && feedback.distanceToPointMeters != null -> {
+            stringResource(
+                Res.string.geo_checkin_rejected_distance,
+                feedback.distanceToPointMeters.roundToInt(),
+                (feedback.effectiveRadiusMeters ?: 250.0).roundToInt()
+            )
+        }
+        isRejected -> {
+            feedback.serverMessage ?: stringResource(Res.string.geo_checkin_rejected_title)
+        }
+        feedback.geoVerified -> {
+            stringResource(
+                Res.string.geo_checkin_verified,
+                (feedback.distanceToPointMeters ?: 0.0).roundToInt()
+            )
+        }
+        else -> {
+            stringResource(Res.string.geo_checkin_manual)
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (isRejected) Icons.Rounded.ErrorOutline else Icons.Rounded.Verified,
+                contentDescription = null,
+                tint = borderColor,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.text
+            )
+        }
+    }
+}
+
+@Composable
 private fun PoiCardRow(
     point: QuestPoint,
     distanceMeters: Double?,
+    reason: String?,
+    averageRating: Double?,
+    ratingsCount: Int,
     isFavorite: Boolean,
     inRoute: Boolean,
     onClick: () -> Unit,
@@ -1476,7 +1950,7 @@ private fun PoiCardRow(
                     )
                 }
                 Text(
-                    text = point.address ?: point.description,
+                    text = reason?.takeIf { it.isNotBlank() } ?: (point.address ?: point.description),
                     style = MaterialTheme.typography.labelMedium,
                     color = tokens.muted,
                     maxLines = 1,
@@ -1493,13 +1967,21 @@ private fun PoiCardRow(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${point.visitDurationMin} мин",
+                        text = stringResource(Res.string.common_minutes_short, point.visitDurationMin),
                         style = MaterialTheme.typography.labelSmall,
                         color = tokens.muted
                     )
                     if (distanceMeters != null) {
                         Text(
                             text = "· ${formatDistanceMeters(distanceMeters)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.yellow,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (averageRating != null && ratingsCount > 0) {
+                        Text(
+                            text = "· ★ ${formatOneDecimal(averageRating)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = tokens.yellow,
                             fontWeight = FontWeight.SemiBold
@@ -1542,4 +2024,11 @@ private fun PoiCardRow(
             }
         }
     }
+}
+
+private fun formatOneDecimal(value: Double): String {
+    val tenths = (value * 10.0).roundToInt()
+    val whole = tenths / 10
+    val frac = kotlin.math.abs(tenths % 10)
+    return "$whole.$frac"
 }

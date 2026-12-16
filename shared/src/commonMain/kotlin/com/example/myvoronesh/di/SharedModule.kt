@@ -24,6 +24,7 @@ import com.example.myvoronesh.data.remote.SessionEventBus
 import com.example.myvoronesh.data.remote.TokenManager
 import com.example.myvoronesh.features.album.PhotoAlbumViewModel
 import com.example.myvoronesh.features.album.PhotoRepository
+import com.example.myvoronesh.features.auth.ForgotPasswordViewModel
 import com.example.myvoronesh.features.auth.LoginViewModel
 import com.example.myvoronesh.features.auth.RegistrationViewModel
 import com.example.myvoronesh.features.discovery.DiscoveryViewModel
@@ -72,14 +73,15 @@ val sharedModule = module {
     single { PhotoRepository(apiService = get(), stringProvider = get()) }
 
     single<KeyValueStore> { PlatformKeyValueStore(storage = get()) }
-    single<InterestsRepository> { LocalInterestsRepository(storage = get<KeyValueStore>()) }
-    single<FavoritesRepository> { LocalFavoritesRepository(storage = get<KeyValueStore>()) }
-    single<RouteRepository> { LocalRouteRepository(storage = get<KeyValueStore>()) }
-    single { DiscoveryRepository() }
+    single<InterestsRepository> { LocalInterestsRepository(storage = get<KeyValueStore>(), apiService = get()) }
+    single<FavoritesRepository> { LocalFavoritesRepository(storage = get<KeyValueStore>(), apiService = get()) }
+    single<RouteRepository> { LocalRouteRepository(storage = get<KeyValueStore>(), apiService = get()) }
+    single { DiscoveryRepository(apiService = get()) }
 
     viewModel { LoginViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
     viewModel { RegistrationViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
-    viewModel { MapViewModel(mapRepository = get(), questsRepository = get()) }
+    viewModel { ForgotPasswordViewModel(apiService = get(), stringProvider = get()) }
+    viewModel { MapViewModel(mapRepository = get(), questsRepository = get(), locationProvider = get()) }
     viewModel { QuestsViewModel(questsRepository = get()) }
     viewModel { GoalsViewModel(repository = get(), stringProvider = get()) }
     viewModel {
@@ -97,7 +99,8 @@ val sharedModule = module {
             favoritesRepository = get(),
             routeRepository = get(),
             discoveryRepository = get(),
-            locationProvider = get()
+            locationProvider = get(),
+            mapRepository = get()
         )
     }
 }

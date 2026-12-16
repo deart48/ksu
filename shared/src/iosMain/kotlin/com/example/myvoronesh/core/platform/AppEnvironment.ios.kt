@@ -12,7 +12,7 @@ actual class PlatformBuildConfig {
     actual val apiBaseUrl: String
         get() = (info?.get("API_BASE_URL") as? String)
             ?.takeIf { it.isNotBlank() }
-            ?: "https://api.myvoronesh.example/"
+            ?: "https://myvoronez.deartdevops.tech/"
 
     actual val mapkitApiKey: String
         get() = (info?.get("MAPKIT_API_KEY") as? String).orEmpty()

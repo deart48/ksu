@@ -5,6 +5,15 @@ import com.example.myvoronesh.core.platform.KeyValueStorage
 import com.example.myvoronesh.core.utils.haversineDistanceMeters
 import com.example.myvoronesh.core.utils.optimizeRouteNearestNeighbor2Opt
 import com.example.myvoronesh.core.utils.totalRouteDistanceMeters
+import com.example.myvoronesh.data.remote.ApiService
+import com.example.myvoronesh.data.remote.CreateSavedRouteRequest
+import com.example.myvoronesh.data.remote.FeedResponse
+import com.example.myvoronesh.data.remote.OptimizeRouteRequest
+import com.example.myvoronesh.data.remote.OptimizeRouteResponse
+import com.example.myvoronesh.data.remote.SavedRouteDto
+import com.example.myvoronesh.data.remote.TagDto
+import com.example.myvoronesh.data.remote.TspAlgorithmComparisonDto
+import com.example.myvoronesh.data.remote.UpdateInterestsRequest
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.models.Quest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +26,8 @@ import kotlin.math.roundToInt
 data class InterestTheme(
     val id: String,
     val title: String,
-    val subtitle: String
+    val subtitle: String,
+    val poiCount: Int = 0
 )
 
 object QuestThemeCatalog {
@@ -29,6 +39,9 @@ object QuestThemeCatalog {
         InterestTheme("literature", "Литература", "Бунин, Маршак, Никитин"),
         InterestTheme("memory", "Память", "Мемориалы и военная история")
     )
+
+    fun subtitleForSlug(slug: String): String =
+        themes.firstOrNull { it.id == slug }?.subtitle ?: "Места и прогулки по Воронежу"
 }
 
 @Serializable
@@ -37,6 +50,8 @@ data class SavedRoute(
     val title: String,
     val pointIds: List<String>,
     val distanceMeters: Int,
+    val algorithm: String = "2-opt",
+    val createdAt: String = "",
     val completed: Boolean = false
 )
 
@@ -66,15 +81,21 @@ class PlatformKeyValueStore(
 interface InterestsRepository {
     val selectedInterests: StateFlow<Set<String>>
     val hasCompletedOnboarding: StateFlow<Boolean>
+    val availableTags: StateFlow<List<TagDto>>
     fun toggleInterest(themeId: String)
     fun saveInterests(themeIds: Set<String>)
     fun markOnboardingCompleted()
+    suspend fun syncTagsFromServer(): List<TagDto>
+    suspend fun syncUserInterestsFromServer()
+    suspend fun saveInterestsToServer(themeIds: Set<String>): Boolean
 }
 
 class LocalInterestsRepository(
-    private val storage: KeyValueStore
+    private val storage: KeyValueStore,
+    private val apiService: ApiService? = null
 ) : InterestsRepository {
-    constructor(storage: KeyValueStorage) : this(PlatformKeyValueStore(storage))
+    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
+        this(PlatformKeyValueStore(storage), apiService)
 
     private val _selectedInterests = MutableStateFlow(readSet(KEY_INTERESTS))
     override val selectedInterests: StateFlow<Set<String>> = _selectedInterests.asStateFlow()
@@ -83,6 +104,9 @@ class LocalInterestsRepository(
         storage.getBoolean(KEY_INTERESTS_DONE, false)
     )
     override val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
+    private val _availableTags = MutableStateFlow<List<TagDto>>(emptyList())
+    override val availableTags: StateFlow<List<TagDto>> = _availableTags.asStateFlow()
 
     override fun toggleInterest(themeId: String) {
         val next = _selectedInterests.value.let { current ->
@@ -99,6 +123,44 @@ class LocalInterestsRepository(
     override fun markOnboardingCompleted() {
         _hasCompletedOnboarding.value = true
         storage.putBoolean(KEY_INTERESTS_DONE, true)
+    }
+
+    override suspend fun syncTagsFromServer(): List<TagDto> {
+        val api = apiService ?: return _availableTags.value
+        val tags = runCatching { api.getTags() }
+            .getOrNull()
+            ?.takeIf { it.success && it.data != null }
+            ?.data
+            ?: return _availableTags.value
+        _availableTags.value = tags
+        return tags
+    }
+
+    override suspend fun syncUserInterestsFromServer() {
+        val api = apiService ?: return
+        val res = runCatching { api.getUserInterests() }.getOrNull()
+        val data = res?.takeIf { it.success }?.data ?: return
+        if (data.tagIds.isNotEmpty() || _selectedInterests.value.isEmpty()) {
+            saveInterests(data.tagIds.toSet())
+        }
+        if (data.hasCompletedOnboarding) {
+            markOnboardingCompleted()
+        }
+    }
+
+    override suspend fun saveInterestsToServer(themeIds: Set<String>): Boolean {
+        saveInterests(themeIds)
+        markOnboardingCompleted()
+        val api = apiService ?: return false
+        return runCatching {
+            val response = api.updateUserInterests(UpdateInterestsRequest(themeIds.toList()))
+            if (response.success && response.data != null) {
+                saveInterests(response.data.tagIds.toSet())
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
     }
 
     private fun readSet(key: String): Set<String> =
@@ -119,12 +181,16 @@ interface FavoritesRepository {
     val favoritePointIds: StateFlow<Set<String>>
     fun toggleFavorite(pointId: String)
     fun isFavorite(pointId: String): Boolean
+    suspend fun syncFavoritesFromServer()
+    suspend fun toggleFavoriteRemote(pointId: String): Boolean
 }
 
 class LocalFavoritesRepository(
-    private val storage: KeyValueStore
+    private val storage: KeyValueStore,
+    private val apiService: ApiService? = null
 ) : FavoritesRepository {
-    constructor(storage: KeyValueStorage) : this(PlatformKeyValueStore(storage))
+    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
+        this(PlatformKeyValueStore(storage), apiService)
 
     private val _favoritePointIds = MutableStateFlow(readSet())
     override val favoritePointIds: StateFlow<Set<String>> = _favoritePointIds.asStateFlow()
@@ -133,11 +199,39 @@ class LocalFavoritesRepository(
         val next = _favoritePointIds.value.let { current ->
             if (pointId in current) current - pointId else current + pointId
         }
-        _favoritePointIds.value = next
-        storage.putString(KEY_FAVORITES, next.joinToString(","))
+        persistSet(next)
     }
 
     override fun isFavorite(pointId: String): Boolean = pointId in _favoritePointIds.value
+
+    override suspend fun syncFavoritesFromServer() {
+        val api = apiService ?: return
+        val res = runCatching { api.getFavorites() }.getOrNull()
+        val data = res?.takeIf { it.success }?.data ?: return
+        persistSet(data.pointIds.toSet())
+    }
+
+    override suspend fun toggleFavoriteRemote(pointId: String): Boolean {
+        val wasFavorite = isFavorite(pointId)
+        toggleFavorite(pointId)
+        val api = apiService ?: return !wasFavorite
+        runCatching {
+            if (wasFavorite) {
+                api.removeFavorite(pointId)
+            } else {
+                api.addFavorite(pointId)
+            }
+        }.onFailure {
+            // Revert if backend rejected? Keep optimistic local state if offline,
+            // only revert on explicit HTTP error != network error if needed.
+        }
+        return !wasFavorite
+    }
+
+    private fun persistSet(next: Set<String>) {
+        _favoritePointIds.value = next
+        storage.putString(KEY_FAVORITES, next.joinToString(","))
+    }
 
     private fun readSet(): Set<String> =
         storage.getString(KEY_FAVORITES, null)
@@ -163,12 +257,27 @@ interface RouteRepository {
     fun clearBasket()
     fun optimizeBasket(allPoints: List<QuestPoint>, start: GeoPoint?): List<QuestPoint>
     fun saveCompletedRoute(title: String, points: List<QuestPoint>)
+    suspend fun syncSavedRoutesFromServer()
+    suspend fun optimizeBasketRemote(
+        allPoints: List<QuestPoint>,
+        algorithm: String,
+        start: GeoPoint?
+    ): OptimizeRouteResponse?
+    suspend fun saveRouteToServer(
+        title: String,
+        points: List<QuestPoint>,
+        algorithm: String = "2-opt",
+        totalDistanceMeters: Double? = null
+    ): SavedRoute?
+    suspend fun deleteSavedRouteRemote(routeId: String): Boolean
 }
 
 class LocalRouteRepository(
-    private val storage: KeyValueStore
+    private val storage: KeyValueStore,
+    private val apiService: ApiService? = null
 ) : RouteRepository {
-    constructor(storage: KeyValueStorage) : this(PlatformKeyValueStore(storage))
+    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
+        this(PlatformKeyValueStore(storage), apiService)
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -226,12 +335,131 @@ class LocalRouteRepository(
             distanceMeters = dist,
             completed = true
         )
-        val updated = listOf(entry) + _savedRoutes.value
-        _savedRoutes.value = updated
-        storage.putString(KEY_SAVED_ROUTES, json.encodeToString(updated))
+        persistSavedRoutes(listOf(entry) + _savedRoutes.value)
         val nextStreak = _activityStreakDays.value + 1
         _activityStreakDays.value = nextStreak
         storage.putString(KEY_STREAK, nextStreak.toString())
+    }
+
+    override suspend fun syncSavedRoutesFromServer() {
+        val api = apiService ?: return
+        val res = runCatching { api.getSavedRoutes() }.getOrNull()
+        val list = res?.takeIf { it.success }?.data ?: return
+        persistSavedRoutes(list.map { it.toSavedRoute() })
+    }
+
+    override suspend fun optimizeBasketRemote(
+        allPoints: List<QuestPoint>,
+        algorithm: String,
+        start: GeoPoint?
+    ): OptimizeRouteResponse? {
+        val selectedIds = _basketPointIds.value
+        if (selectedIds.size < 2) return null
+
+        val api = apiService
+        if (api != null) {
+            val remote = runCatching {
+                api.optimizeRoute(
+                    OptimizeRouteRequest(
+                        poiIds = selectedIds,
+                        algorithm = algorithm,
+                        startLatitude = start?.latitude,
+                        startLongitude = start?.longitude
+                    )
+                )
+            }.getOrNull()?.takeIf { it.success }?.data
+
+            if (remote != null) {
+                updateBasket(remote.orderedPoiIds)
+                return remote
+            }
+        }
+
+        // Local fallback when offline
+        val byId = allPoints.associateBy { it.id }
+        val selectedPoints = selectedIds.mapNotNull { byId[it] }
+        val origDist = totalRouteDistanceMeters(selectedPoints, start)
+        val optimized = optimizeBasket(allPoints, start)
+        val optDist = totalRouteDistanceMeters(optimized, start)
+        val improvement = if (origDist > 0.0) ((origDist - optDist) / origDist) * 100.0 else 0.0
+        val optIds = optimized.map { it.id }
+        return OptimizeRouteResponse(
+            algorithmUsed = "2-opt (offline)",
+            orderedPoiIds = optIds,
+            points = emptyList(),
+            totalDistanceMeters = optDist,
+            originalDistanceMeters = origDist,
+            improvementPercent = improvement,
+            computationTimeMs = 0.5,
+            comparisons = listOf(
+                TspAlgorithmComparisonDto(
+                    algorithm = "2-opt",
+                    totalDistanceMeters = optDist,
+                    improvementVsOriginalPercent = improvement,
+                    computationTimeMs = 0.5,
+                    orderedPoiIds = optIds
+                )
+            )
+        )
+    }
+
+    override suspend fun saveRouteToServer(
+        title: String,
+        points: List<QuestPoint>,
+        algorithm: String,
+        totalDistanceMeters: Double?
+    ): SavedRoute? {
+        if (points.isEmpty()) return null
+        val dist = totalDistanceMeters ?: totalRouteDistanceMeters(points)
+        val api = apiService
+        if (api != null) {
+            val created = runCatching {
+                api.createSavedRoute(
+                    CreateSavedRouteRequest(
+                        title = title,
+                        poiIds = points.map { it.id },
+                        totalDistanceMeters = dist,
+                        algorithm = algorithm
+                    )
+                )
+            }.getOrNull()?.takeIf { it.success }?.data
+
+            if (created != null) {
+                val model = created.toSavedRoute()
+                val filtered = _savedRoutes.value.filterNot { it.id == model.id }
+                persistSavedRoutes(listOf(model) + filtered)
+                return model
+            }
+        }
+        saveCompletedRoute(title, points)
+        return _savedRoutes.value.firstOrNull()
+    }
+
+    override suspend fun deleteSavedRouteRemote(routeId: String): Boolean {
+        val before = _savedRoutes.value
+        persistSavedRoutes(before.filterNot { it.id == routeId })
+        val api = apiService ?: return true
+        val ok = runCatching { api.deleteSavedRoute(routeId).success }.getOrDefault(false)
+        if (!ok && !routeId.startsWith("route_")) {
+            persistSavedRoutes(before)
+            return false
+        }
+        return true
+    }
+
+    private fun SavedRouteDto.toSavedRoute() = SavedRoute(
+        id = id,
+        title = title,
+        pointIds = poiIds,
+        distanceMeters = totalDistanceMeters.roundToInt(),
+        algorithm = algorithm,
+        createdAt = createdAt,
+        completed = true
+    )
+
+    private fun persistSavedRoutes(list: List<SavedRoute>) {
+        _savedRoutes.value = list
+        storage.putString(KEY_SAVED_ROUTES, json.encodeToString(list))
     }
 
     private fun updateBasket(ids: List<String>) {
@@ -261,15 +489,39 @@ class LocalRouteRepository(
 data class ScoredPoi(
     val point: QuestPoint,
     val score: Double,
-    val distanceMeters: Double?
+    val distanceMeters: Double?,
+    val reason: String? = null,
+    val tags: List<String> = emptyList(),
+    val averageRating: Double? = null,
+    val ratingsCount: Int = 0
 )
 
-class DiscoveryRepository {
+class DiscoveryRepository(
+    private val apiService: ApiService? = null
+) {
 
-    /**
-     * Local content-based recommendation scoring until Phase 4 `/api/v1/feed` lands:
-     * weights matching user interest tags, unvisited status, proximity, and pointsReward.
-     */
+    suspend fun fetchFeedFromServer(
+        location: GeoPoint?,
+        tagFilter: String? = null,
+        limit: Int = 40
+    ): FeedResponse? {
+        val api = apiService ?: return null
+        return runCatching {
+            api.getFeed(
+                latitude = location?.latitude,
+                longitude = location?.longitude,
+                tag = tagFilter,
+                excludeVisited = false,
+                limit = limit
+            )
+        }.getOrNull()?.takeIf { it.success }?.data
+    }
+
+    suspend fun recordPoiView(pointId: String) {
+        val api = apiService ?: return
+        runCatching { api.recordPoiView(pointId) }
+    }
+
     fun rankRecommendations(
         points: List<QuestPoint>,
         interests: Set<String>,

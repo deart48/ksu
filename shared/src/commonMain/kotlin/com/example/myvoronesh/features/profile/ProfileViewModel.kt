@@ -73,7 +73,9 @@ class ProfileViewModel(
                         birthDate = normalizeBirthDateFromApi(user.birthDate ?: ""),
                         email = user.email ?: "",
                         avatarUrl = user.avatarUrl,
-                        avatarFullUrl = MediaUrlResolver.resolve(user.avatarFullUrl, user.avatarUrl)
+                        avatarFullUrl = MediaUrlResolver.resolve(user.avatarFullUrl, user.avatarUrl),
+                        streakDays = user.streakDays,
+                        longestStreakDays = user.longestStreakDays
                     ),
                     isLoading = false
                 )
@@ -154,7 +156,9 @@ class ProfileViewModel(
                     profile = _uiState.value.profile.copy(
                         name = updatedUser.name,
                         birthDate = normalizeBirthDateFromApi(updatedUser.birthDate ?: ""),
-                        email = updatedUser.email ?: ""
+                        email = updatedUser.email ?: "",
+                        streakDays = updatedUser.streakDays,
+                        longestStreakDays = updatedUser.longestStreakDays
                     ),
                     showEditDialog = false,
                     isSaving = false,

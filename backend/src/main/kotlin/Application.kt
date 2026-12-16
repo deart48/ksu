@@ -9,6 +9,7 @@ import io.ktor.server.netty.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
+import io.ktor.server.plugins.forwardedheaders.*
 
 fun main(args: Array<String>) {
     EngineMain.main(args)
@@ -21,6 +22,8 @@ fun Application.module() {
 fun Application.configureApplication(initDatabase: Boolean = true) {
     AppConfig.init(this)
 
+    install(ForwardedHeaders)
+    install(XForwardedHeaders)
     install(CallLogging)
 
     install(CORS) {

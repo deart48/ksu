@@ -8,5 +8,7 @@ data class UserDto(
     val email: String? = null,
     val birthDate: String? = null,
     val avatarUrl: String? = null,
-    val avatarFullUrl: String? = null
+    val avatarFullUrl: String? = null,
+    val streakDays: Int = 1,
+    val longestStreakDays: Int = 1
 )

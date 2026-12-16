@@ -3,7 +3,7 @@ package com.example.myvoronesh.core.platform
 actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 
 object AndroidBuildConfigHolder {
-    var apiBaseUrl: String = "http://10.0.2.2:8080/"
+    var apiBaseUrl: String = "https://myvoronez.deartdevops.tech/"
     var mapkitApiKey: String = ""
     var isDebug: Boolean = false
 }

@@ -6,7 +6,9 @@ data class StatsDto(
     val visitedPoints: Int,
     val totalPoints: Int,
     val photosCount: Int,
-    val questsProgress: List<QuestProgressDto>
+    val questsProgress: List<QuestProgressDto>,
+    val streakDays: Int = 1,
+    val longestStreakDays: Int = 1
 )
 
 data class QuestProgressDto(

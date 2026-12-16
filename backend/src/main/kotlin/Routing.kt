@@ -24,6 +24,9 @@ fun Application.configureRouting() {
             authRoutes()
             questRoutes()
             pointRoutes()
+            publicPhotoRoutes()
+            routeRoutes()
+            discoveryRoutes()
 
             authenticate(Security.JWT_AUTH_NAME) {
                 profileRoutes()

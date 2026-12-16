@@ -9,8 +9,12 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import org.mindrot.jbcrypt.BCrypt
+import org.slf4j.LoggerFactory
+import repository.PasswordResetRepository
 import repository.SessionRepository
 import repository.UserRepository
+
+private val authLogger = LoggerFactory.getLogger("AuthRoutes")
 
 fun Route.authRoutes() {
     route("/auth") {
@@ -119,6 +123,47 @@ fun Route.authRoutes() {
                     expiresIn = AppConfig.jwtAccessTtlMinutes * 60,
                     userId = rotated.user.id,
                     user = rotated.user
+                )
+            )
+        }
+
+        post("/forgot-password") {
+            val request = call.receive<ForgotPasswordRequest>()
+            val identifier = request.email?.takeIf { it.isNotBlank() }
+                ?: request.login?.takeIf { it.isNotBlank() }
+                ?: throw ValidationException("Email or login is required")
+
+            val rawToken = PasswordResetRepository.createResetToken(identifier)
+            if (rawToken != null) {
+                authLogger.info("Password reset token generated for identifier='{}' (ttl={}m)", identifier.trim(), PasswordResetRepository.DEFAULT_TTL_MINUTES)
+            }
+
+            // Enumeration-safe response: never reveal whether the email/login exists
+            call.respond(
+                ApiResponse(
+                    success = true,
+                    data = ForgotPasswordResponse(
+                        accepted = true,
+                        expiresInMinutes = PasswordResetRepository.DEFAULT_TTL_MINUTES
+                    ),
+                    message = "Если аккаунт существует, инструкция по сбросу пароля отправлена"
+                )
+            )
+        }
+
+        post("/reset-password") {
+            val request = call.receive<ResetPasswordRequest>()
+            val resetOk = PasswordResetRepository.resetPasswordWithToken(
+                rawToken = request.token,
+                newPassword = request.newPassword
+            )
+            if (!resetOk) {
+                throw ValidationException("Недействительный или истёкший токен сброса пароля")
+            }
+            call.respond(
+                ApiResponse<Unit>(
+                    success = true,
+                    message = "Пароль успешно обновлён"
                 )
             )
         }
