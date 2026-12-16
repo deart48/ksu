@@ -81,9 +81,6 @@ jobs:
   android:
     name: Android (Kotlin / Compose)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,10 +105,10 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run shared & Android unit tests and assemble debug APK
         env:
           MAPKIT_API_KEY: ${{ secrets.MAPKIT_API_KEY }}
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+        run: ./gradlew :shared:testAndroidHostTest :android:app:testDebugUnitTest :android:app:assembleDebug --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

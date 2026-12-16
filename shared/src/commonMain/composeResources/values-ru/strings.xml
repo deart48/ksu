@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyVORONESH</string>
+
+    <!-- Common -->
+    <string name="common_back">Назад</string>
+    <string name="common_back_arrow">← Назад</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_save">Сохранить</string>
+    <string name="common_delete">Удалить</string>
+    <string name="common_add">Добавить</string>
+    <string name="common_retry">Повторить</string>
+    <string name="common_done">Готово</string>
+    <string name="common_loading">Загрузка…</string>
+    <string name="common_edit">Редактировать</string>
+    <string name="common_skip">Пропустить</string>
+    <string name="common_error_prefix">Ошибка: %1$s</string>
+    <string name="common_unknown_error">Неизвестная ошибка</string>
+
+    <!-- Onboarding & Auth -->
+    <string name="onboarding_tagline">Воронеж:\nоткрой город\n[[заново]]</string>
+    <string name="onboarding_subhead">Шесть маршрутов по настоящим местам города: храмы, парки, музыка и дворы с граффити.</string>
+    <string name="onboarding_register">Регистрация</string>
+    <string name="onboarding_login">Вход</string>
+
+    <string name="login_eyebrow">Вход</string>
+    <string name="login_hero">С возвращением\n[[в город]]</string>
+    <string name="login_title">Вход</string>
+    <string name="login_label_login">Логин</string>
+    <string name="login_placeholder_login">например, ксюша</string>
+    <string name="login_label_password">Пароль</string>
+    <string name="login_placeholder_password">не короче 6 символов</string>
+    <string name="login_button">Войти</string>
+    <string name="login_loading">Входим…</string>
+    <string name="login_forgot_password">Забыли пароль?</string>
+    <string name="auth_show_password">Показать пароль</string>
+    <string name="auth_hide_password">Скрыть пароль</string>
+    <string name="auth_error_enter_login">Введите логин</string>
+    <string name="auth_error_enter_password">Введите пароль</string>
+    <string name="auth_error_password_min_length">Пароль должен быть не менее 6 символов</string>
+    <string name="auth_error_login_failed">Ошибка входа</string>
+    <string name="auth_error_register_failed">Ошибка регистрации</string>
+    <string name="auth_error_http">Ошибка входа: %1$d</string>
+    <string name="auth_error_register_http">Ошибка регистрации: %1$d</string>
+    <string name="auth_error_server">Ошибка сервера: %1$d</string>
+    <string name="auth_error_network">Ошибка сети: %1$s</string>
+
+    <string name="register_eyebrow">Регистрация</string>
+    <string name="register_hero">Новый\n[[маршрут]]</string>
+    <string name="register_title">Регистрация</string>
+    <string name="register_label_login">Придумайте логин</string>
+    <string name="register_placeholder_login">новый логин</string>
+    <string name="register_label_password">Придумайте пароль</string>
+    <string name="register_button">Зарегистрироваться</string>
+    <string name="register_loading">Создаём аккаунт…</string>
+    <string name="register_already_have_account">Уже есть вход</string>
+
+    <string name="forgot_password_eyebrow">Восстановление</string>
+    <string name="forgot_password_hero">Новый\n[[пароль]]</string>
+    <string name="forgot_password_title">Восстановление пароля</string>
+    <string name="forgot_password_subtitle">Введите ваш email, чтобы запросить инструкции по восстановлению</string>
+    <string name="forgot_password_email_label">Почта</string>
+    <string name="forgot_password_send">Отправить</string>
+    <string name="forgot_password_invalid_email">Введите корректный email</string>
+    <string name="forgot_password_sent_message">Если аккаунт с email %1$s зарегистрирован, запрос на восстановление принят. При необходимости напишите в поддержку (@helpme).</string>
+    <string name="forgot_password_back_to_login">Вернуться ко входу</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_profile">Я</string>
+    <string name="nav_gallery">Фото</string>
+    <string name="nav_map">Карта</string>
+    <string name="nav_quests">Квесты</string>
+    <string name="nav_goals">Цели</string>
+
+    <!-- Map & Points -->
+    <string name="map_title">Карта</string>
+    <string name="map_quests_cd">Квесты</string>
+    <string name="map_legend_ahead">впереди</string>
+    <string name="map_legend_visited">посещено</string>
+    <string name="map_empty_title">Пока пусто</string>
+    <string name="map_empty_subtitle">Отметьте квесты, и на карте появятся их точки.</string>
+    <string name="map_empty_cta">Выбрать квесты</string>
+    <string name="map_points_count">Точек: %1$d</string>
+    <string name="map_unavailable_title">Карта недоступна</string>
+    <string name="map_unavailable_subtitle">Укажите MAPKIT_API_KEY в local.properties, чтобы включить Яндекс Карты.</string>
+    <string name="point_address_unknown">Адрес не указан</string>
+    <string name="point_visited_label">Посетил</string>
+    <string name="point_audio_listen">Слушать аудиогид</string>
+    <string name="point_audio_stop">Остановить</string>
+    <string name="point_audio_hint">Сейчас звучит короткий рассказ об этом месте. Текст остаётся перед вами выше.</string>
+    <string name="point_more_details">Подробнее</string>
+    <string name="point_add_to_route">В маршрут</string>
+    <string name="point_your_photos">Ваши фото</string>
+    <string name="point_photos_count">%1$d шт.</string>
+    <string name="point_uploading_photo">Загрузка фото…</string>
+    <string name="point_photo_fullscreen_cd">Фото точки</string>
+    <string name="photo_delete_dialog_title">Удалить фото?</string>
+    <string name="photo_delete_dialog_message">Это действие нельзя отменить</string>
+
+    <!-- Quests -->
+    <string name="quests_title">Все квесты</string>
+    <string name="quests_hero">Выбери свой\n[[путь]]</string>
+    <string name="quests_added_pill">Добавлено</string>
+    <string name="quests_add_pill">Добавить</string>
+    <string name="quests_start_route_cta">Начать маршрут →</string>
+    <string name="quests_selected_cd">Выбрано</string>
+    <string name="quest_detail_header">Квест</string>
+    <string name="quest_detail_progress">Прогресс</string>
+    <string name="quest_detail_points_eyebrow">Точки по порядку</string>
+    <string name="quest_detail_open_map">Открыть на карте</string>
+    <string name="quest_detail_completed_cta">Квест пройден</string>
+    <string name="quest_dialog_title">Выбери свой\n[[путь]]</string>
+    <string name="quest_dialog_subtitle_active">Отмеченные квесты видны на карте.</string>
+    <string name="quest_dialog_subtitle_empty">Нет активных квестов. Выберите хотя бы один.</string>
+    <string name="quest_dialog_empty_title">Нет активных квестов</string>
+    <string name="quest_dialog_empty_subtitle">Выберите квесты в разделе «Квесты»</string>
+    <string name="quest_dialog_go_to_quests">К квестам</string>
+
+    <!-- Goals & Achievements -->
+    <string name="goals_title">Цели</string>
+    <string name="goals_hero">Ваши\n[[цели]]</string>
+    <string name="goals_stat_quests">Квесты</string>
+    <string name="goals_stat_points">Точки</string>
+    <string name="goals_stat_photos">Фото</string>
+    <string name="goals_completed_label">пройдено</string>
+    <string name="goals_progress_by_quests">Прогресс по квестам</string>
+    <string name="goals_achievements_eyebrow">Достижения</string>
+    <string name="goals_empty">Пока нет данных о прогрессе</string>
+    <string name="goals_error_load">Ошибка загрузки статистики</string>
+    <string name="goals_error_with_reason">Ошибка загрузки статистики: %1$s</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Профиль</string>
+    <string name="profile_avatar_cd">Аватарка</string>
+    <string name="profile_avatar_hint">Нажмите на аватар или карандаш, чтобы изменить данные</string>
+    <string name="profile_default_name">Пользователь</string>
+    <string name="profile_email_unset">почта не указана</string>
+    <string name="profile_birth_date">Дата рождения</string>
+    <string name="profile_email">Почта</string>
+    <string name="profile_empty_title">Заполните профиль</string>
+    <string name="profile_empty_subtitle">Нажмите на карандаш в углу экрана</string>
+    <string name="profile_dark_theme">Тёмная тема</string>
+    <string name="profile_help_title">Нужна помощь?</string>
+    <string name="profile_help_contact">Напишите в Telegram: @helpme</string>
+    <string name="profile_logout">Выйти</string>
+    <string name="profile_logout_title">Выйти?</string>
+    <string name="profile_logout_message">Прогулка и прогресс сохранятся в вашем аккаунте и на устройстве.</string>
+    <string name="profile_logout_stay">Остаться</string>
+    <string name="profile_tab_info">Профиль</string>
+    <string name="profile_tab_favorites">Избранное</string>
+    <string name="profile_tab_routes">Маршруты</string>
+    <string name="profile_manage_interests">Мои интересы</string>
+    <string name="profile_achievements_shortcut">Достижения и цели</string>
+    <string name="profile_streak_title">Серия прогулок</string>
+    <string name="profile_streak_days">%1$d дн. подряд</string>
+    <string name="profile_favorites_empty">Добавляйте любимые места сердечком, чтобы быстро вернуться к ним.</string>
+    <string name="profile_routes_empty">Соберите свой маршрут из нескольких точек, и он появится здесь.</string>
+    <string name="profile_error_load">Ошибка загрузки профиля: %1$s</string>
+    <string name="profile_error_read_file">Не удалось прочитать файл</string>
+    <string name="profile_error_upload_avatar">Ошибка загрузки аватарки</string>
+    <string name="profile_avatar_updated">Аватарка обновлена!</string>
+    <string name="profile_saved">Профиль сохранён!</string>
+    <string name="profile_error_save">Ошибка сохранения: %1$s</string>
+
+    <!-- Edit Profile Dialog -->
+    <string name="edit_profile_title">Ваше [[имя]]</string>
+    <string name="edit_profile_name_label">Имя *</string>
+    <string name="edit_profile_name_placeholder">Как к вам обращаться</string>
+    <string name="edit_profile_name_required">Имя обязательно</string>
+    <string name="edit_profile_birth_date_label">Дата рождения</string>
+    <string name="edit_profile_birth_date_placeholder">дд.мм.гггг</string>
+    <string name="edit_profile_birth_date_incomplete">Введите дату полностью</string>
+    <string name="edit_profile_birth_date_invalid">Некорректная дата</string>
+    <string name="edit_profile_email_label">Почта</string>
+    <string name="edit_profile_email_placeholder">name@mail.ru</string>
+
+    <!-- Photo Album -->
+    <string name="album_title">Фотоальбом</string>
+    <string name="album_hero">Ваши [[кадры]]</string>
+    <string name="album_subhead">Снимки собраны по точкам маршрута.</string>
+    <string name="album_empty_title">Пока нет\nфотографий</string>
+    <string name="album_empty_subtitle">Посещайте точки квестов и добавляйте фото в шторке места.</string>
+    <string name="album_photo_uploaded">Фото загружено</string>
+    <string name="album_photo_deleted">Фото удалено</string>
+    <string name="album_error_upload">Ошибка загрузки фото</string>
+    <string name="album_error_load">Ошибка загрузки фото</string>
+    <string name="album_error_delete">Ошибка удаления фото</string>
+
+    <!-- Discovery, Interests, Catalog & Routes -->
+    <string name="interests_eyebrow">Персонализация</string>
+    <string name="interests_hero">Что вам\n[[ближе?]]</string>
+    <string name="interests_subhead">Отметьте любимые темы — мы подскажем подходящие места и маршруты по Воронежу.</string>
+    <string name="interests_save_cta">Сохранить и начать</string>
+
+    <string name="feed_title">Для вас</string>
+    <string name="feed_hero">В городе\n[[сегодня]]</string>
+    <string name="feed_search_placeholder">Поиск места или адреса…</string>
+    <string name="feed_curated_eyebrow">Подборки маршрутов</string>
+    <string name="feed_recommended_eyebrow">Рекомендуем посетить</string>
+    <string name="feed_open_catalog">Каталог</string>
+    <string name="feed_open_route_builder">Маршрут (%1$d)</string>
+
+    <string name="catalog_title">Каталог</string>
+    <string name="catalog_hero">Все [[места]]</string>
+    <string name="catalog_view_list">Список</string>
+    <string name="catalog_view_map">Карта</string>
+    <string name="catalog_filter_all">Все</string>
+
+    <string name="poi_detail_add_to_route">Добавить в маршрут</string>
+    <string name="poi_detail_in_route">В маршруте</string>
+    <string name="poi_detail_coordinates">Координаты</string>
+    <string name="poi_detail_duration">%1$d мин</string>
+
+    <string name="route_builder_title">Маршрут</string>
+    <string name="route_builder_hero">Соберите\n[[прогулку]]</string>
+    <string name="route_builder_optimize">Оптимизировать (2-opt)</string>
+    <string name="route_builder_start">Начать маршрут</string>
+    <string name="route_builder_empty_title">Маршрут пока пуст</string>
+    <string name="route_builder_empty_subtitle">Добавьте интересные точки с карты, из ленты «Для вас» или каталога.</string>
+    <string name="route_builder_browse_cta">Выбрать места</string>
+
+    <string name="route_nav_title">Навигация</string>
+    <string name="route_nav_next_stop">Следующая точка</string>
+    <string name="route_nav_mark_visited">Отметить посещение</string>
+    <string name="route_nav_finish">Завершить маршрут</string>
+    <string name="route_nav_completed_title">Маршрут пройден!</string>
+</resources>

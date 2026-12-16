@@ -1,56 +1,58 @@
 package com.example.myvoronesh
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Modifier
-import com.example.myvoronesh.core.navigation.AppNavigation
-import com.example.myvoronesh.core.ui.theme.MyVORONESHTheme
-import com.example.myvoronesh.core.ui.theme.ThemeManager
-import com.yandex.mapkit.MapKitFactory
-import org.koin.compose.koinInject
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.example.myvoronesh.core.platform.AndroidMapKitController
 
 class MainActivity : ComponentActivity() {
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestLocationPermissionIfNeeded()
 
         setContent {
-            val themeManager: ThemeManager = koinInject()
-            MyVORONESHTheme(
-                darkTheme = themeManager.isDarkTheme,
-                dynamicColor = false
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AppNavigation()
-                }
-            }
+            App()
         }
     }
 
     override fun onStart() {
         super.onStart()
-        try {
-            MapKitFactory.getInstance()?.onStart()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        AndroidMapKitController.onStart()
     }
 
     override fun onStop() {
-        try {
-            MapKitFactory.getInstance()?.onStop()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        AndroidMapKitController.onStop()
         super.onStop()
+    }
+
+    private fun requestLocationPermissionIfNeeded() {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 }

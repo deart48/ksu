@@ -1,38 +1,34 @@
 package com.example.myvoronesh
 
 import android.app.Application
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import com.example.myvoronesh.di.appModule
-import com.yandex.mapkit.MapKitFactory
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import com.example.myvoronesh.core.platform.AndroidBuildConfigHolder
+import com.example.myvoronesh.core.platform.AndroidMapKitController
+import com.example.myvoronesh.data.remote.ApiClient
+import com.example.myvoronesh.di.buildSharedImageLoader
+import com.example.myvoronesh.di.initKoin
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
-import org.koin.core.context.startKoin
 
-class MyVoroneshApplication : Application(), ImageLoaderFactory {
+class MyVoroneshApplication : Application(), SingletonImageLoader.Factory {
 
-    private val imageLoader: ImageLoader by inject()
+    private val apiClient: ApiClient by inject()
 
     override fun onCreate() {
         super.onCreate()
-        initMapKit()
-        startKoin {
+        AndroidBuildConfigHolder.apiBaseUrl = BuildConfig.API_BASE_URL
+        AndroidBuildConfigHolder.mapkitApiKey = BuildConfig.MAPKIT_API_KEY
+        AndroidBuildConfigHolder.isDebug = BuildConfig.DEBUG
+
+        AndroidMapKitController.ensureInitialized(this, BuildConfig.MAPKIT_API_KEY)
+
+        initKoin {
             androidContext(this@MyVoroneshApplication)
-            modules(appModule)
         }
     }
 
-    private fun initMapKit() {
-        try {
-            val apiKey = BuildConfig.MAPKIT_API_KEY
-            if (apiKey.isNotBlank()) {
-                MapKitFactory.setApiKey(apiKey)
-                MapKitFactory.initialize(this)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    override fun newImageLoader(): ImageLoader = imageLoader
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        buildSharedImageLoader(context, apiClient)
 }

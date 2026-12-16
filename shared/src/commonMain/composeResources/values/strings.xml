@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyVORONESH</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_back_arrow">← Back</string>
+    <string name="common_close">Close</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_add">Add</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_done">Done</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_skip">Skip</string>
+    <string name="common_error_prefix">Error: %1$s</string>
+    <string name="common_unknown_error">Unknown error</string>
+
+    <!-- Onboarding & Auth -->
+    <string name="onboarding_tagline">Voronezh:\nrediscover the\n[[city]]</string>
+    <string name="onboarding_subhead">Six curated routes through real places of the city: temples, parks, music, and street art courtyards.</string>
+    <string name="onboarding_register">Sign up</string>
+    <string name="onboarding_login">Log in</string>
+
+    <string name="login_eyebrow">Log in</string>
+    <string name="login_hero">Welcome back\n[[to the city]]</string>
+    <string name="login_title">Log in</string>
+    <string name="login_label_login">Login</string>
+    <string name="login_placeholder_login">for example, ksenia</string>
+    <string name="login_label_password">Password</string>
+    <string name="login_placeholder_password">at least 6 characters</string>
+    <string name="login_button">Log in</string>
+    <string name="login_loading">Signing in…</string>
+    <string name="login_forgot_password">Forgot password?</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+    <string name="auth_error_enter_login">Enter your login</string>
+    <string name="auth_error_enter_password">Enter your password</string>
+    <string name="auth_error_password_min_length">Password must be at least 6 characters</string>
+    <string name="auth_error_login_failed">Sign-in error</string>
+    <string name="auth_error_register_failed">Registration error</string>
+    <string name="auth_error_http">Login error: %1$d</string>
+    <string name="auth_error_register_http">Registration error: %1$d</string>
+    <string name="auth_error_server">Server error: %1$d</string>
+    <string name="auth_error_network">Network error: %1$s</string>
+
+    <string name="register_eyebrow">Sign up</string>
+    <string name="register_hero">Start a new\n[[route]]</string>
+    <string name="register_title">Sign up</string>
+    <string name="register_label_login">Choose a login</string>
+    <string name="register_placeholder_login">new login</string>
+    <string name="register_label_password">Choose a password</string>
+    <string name="register_button">Create account</string>
+    <string name="register_loading">Creating account…</string>
+    <string name="register_already_have_account">Already have an account</string>
+
+    <string name="forgot_password_eyebrow">Recovery</string>
+    <string name="forgot_password_hero">Reset your\n[[password]]</string>
+    <string name="forgot_password_title">Password recovery</string>
+    <string name="forgot_password_subtitle">Enter your email to request password recovery instructions</string>
+    <string name="forgot_password_email_label">Email</string>
+    <string name="forgot_password_send">Send</string>
+    <string name="forgot_password_invalid_email">Enter a valid email address</string>
+    <string name="forgot_password_sent_message">If an account with email %1$s exists, recovery instructions are queued. You can also contact support (@helpme).</string>
+    <string name="forgot_password_back_to_login">Back to log in</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_profile">Me</string>
+    <string name="nav_gallery">Photos</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_quests">Quests</string>
+    <string name="nav_goals">Goals</string>
+
+    <!-- Map & Points -->
+    <string name="map_title">Map</string>
+    <string name="map_quests_cd">Quests</string>
+    <string name="map_legend_ahead">ahead</string>
+    <string name="map_legend_visited">visited</string>
+    <string name="map_empty_title">Nothing here yet</string>
+    <string name="map_empty_subtitle">Select quests to show their places on the map.</string>
+    <string name="map_empty_cta">Choose quests</string>
+    <string name="map_points_count">Points: %1$d</string>
+    <string name="map_unavailable_title">Map is unavailable</string>
+    <string name="map_unavailable_subtitle">Configure MAPKIT_API_KEY in local.properties to enable Yandex MapKit.</string>
+    <string name="point_address_unknown">Address not specified</string>
+    <string name="point_visited_label">Visited</string>
+    <string name="point_audio_listen">Listen to audio guide</string>
+    <string name="point_audio_stop">Stop audio guide</string>
+    <string name="point_audio_hint">Playing a short story about this landmark. Full text remains visible above.</string>
+    <string name="point_more_details">Full card</string>
+    <string name="point_add_to_route">In route</string>
+    <string name="point_your_photos">Your photos</string>
+    <string name="point_photos_count">%1$d pcs</string>
+    <string name="point_uploading_photo">Uploading photo…</string>
+    <string name="point_photo_fullscreen_cd">Point photo</string>
+    <string name="photo_delete_dialog_title">Delete photo?</string>
+    <string name="photo_delete_dialog_message">This action cannot be undone</string>
+
+    <!-- Quests -->
+    <string name="quests_title">All quests</string>
+    <string name="quests_hero">Choose your\n[[path]]</string>
+    <string name="quests_added_pill">Added</string>
+    <string name="quests_add_pill">Add</string>
+    <string name="quests_start_route_cta">Start route →</string>
+    <string name="quests_selected_cd">Selected</string>
+    <string name="quest_detail_header">Quest</string>
+    <string name="quest_detail_progress">Progress</string>
+    <string name="quest_detail_points_eyebrow">Points in order</string>
+    <string name="quest_detail_open_map">Open on map</string>
+    <string name="quest_detail_completed_cta">Quest completed</string>
+    <string name="quest_dialog_title">Choose your\n[[path]]</string>
+    <string name="quest_dialog_subtitle_active">Checked quests appear on your map.</string>
+    <string name="quest_dialog_subtitle_empty">No active quests. Choose at least one.</string>
+    <string name="quest_dialog_empty_title">No active quests</string>
+    <string name="quest_dialog_empty_subtitle">Select quests in the "Quests" section</string>
+    <string name="quest_dialog_go_to_quests">To quests</string>
+
+    <!-- Goals & Achievements -->
+    <string name="goals_title">Goals</string>
+    <string name="goals_hero">Your\n[[goals]]</string>
+    <string name="goals_stat_quests">Quests</string>
+    <string name="goals_stat_points">Points</string>
+    <string name="goals_stat_photos">Photos</string>
+    <string name="goals_completed_label">done</string>
+    <string name="goals_progress_by_quests">Progress by quests</string>
+    <string name="goals_achievements_eyebrow">Achievements</string>
+    <string name="goals_empty">No quest progress data yet</string>
+    <string name="goals_error_load">Failed to load statistics</string>
+    <string name="goals_error_with_reason">Failed to load statistics: %1$s</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_avatar_cd">Avatar</string>
+    <string name="profile_avatar_hint">Tap photo to upload or pencil to edit name</string>
+    <string name="profile_default_name">Explorer</string>
+    <string name="profile_email_unset">email not set</string>
+    <string name="profile_birth_date">Birth date</string>
+    <string name="profile_email">Email</string>
+    <string name="profile_empty_title">Complete your profile</string>
+    <string name="profile_empty_subtitle">Tap the pencil icon in the top corner</string>
+    <string name="profile_dark_theme">Dark theme</string>
+    <string name="profile_help_title">Need help?</string>
+    <string name="profile_help_contact">Telegram: @helpme</string>
+    <string name="profile_logout">Log out</string>
+    <string name="profile_logout_title">Log out?</string>
+    <string name="profile_logout_message">Your progress remains saved in your account and on this device.</string>
+    <string name="profile_logout_stay">Stay</string>
+    <string name="profile_tab_info">Profile</string>
+    <string name="profile_tab_favorites">Favorites</string>
+    <string name="profile_tab_routes">Routes</string>
+    <string name="profile_manage_interests">Manage interests</string>
+    <string name="profile_achievements_shortcut">Achievements &amp; goals</string>
+    <string name="profile_streak_title">Activity streak</string>
+    <string name="profile_streak_days">%1$d days in a row</string>
+    <string name="profile_favorites_empty">Save places with the heart icon to revisit them anytime.</string>
+    <string name="profile_routes_empty">Build a custom route to save and replay it here.</string>
+    <string name="profile_error_load">Failed to load profile: %1$s</string>
+    <string name="profile_error_read_file">Could not read selected file</string>
+    <string name="profile_error_upload_avatar">Failed to upload avatar</string>
+    <string name="profile_avatar_updated">Avatar updated!</string>
+    <string name="profile_saved">Profile saved!</string>
+    <string name="profile_error_save">Failed to save profile: %1$s</string>
+
+    <!-- Edit Profile Dialog -->
+    <string name="edit_profile_title">Your [[name]]</string>
+    <string name="edit_profile_name_label">Name *</string>
+    <string name="edit_profile_name_placeholder">How should we address you</string>
+    <string name="edit_profile_name_required">Name is required</string>
+    <string name="edit_profile_birth_date_label">Birth date</string>
+    <string name="edit_profile_birth_date_placeholder">dd.MM.yyyy</string>
+    <string name="edit_profile_birth_date_incomplete">Enter full date</string>
+    <string name="edit_profile_birth_date_invalid">Invalid date</string>
+    <string name="edit_profile_email_label">Email</string>
+    <string name="edit_profile_email_placeholder">example@mail.com</string>
+
+    <!-- Photo Album -->
+    <string name="album_title">Photo album</string>
+    <string name="album_hero">Your [[shots]]</string>
+    <string name="album_subhead">Memories grouped by quest locations.</string>
+    <string name="album_empty_title">No photos yet</string>
+    <string name="album_empty_subtitle">Visit quest points and add photos from the place sheet.</string>
+    <string name="album_photo_uploaded">Photo uploaded</string>
+    <string name="album_photo_deleted">Photo deleted</string>
+    <string name="album_error_upload">Photo upload failed</string>
+    <string name="album_error_load">Failed to load photos</string>
+    <string name="album_error_delete">Failed to delete photo</string>
+
+    <!-- Discovery, Interests, Catalog & Routes -->
+    <string name="interests_eyebrow">Personalization</string>
+    <string name="interests_hero">What draws\n[[you in?]]</string>
+    <string name="interests_subhead">Pick themes you enjoy so we can recommend starting points and curated routes.</string>
+    <string name="interests_save_cta">Save &amp; explore</string>
+
+    <string name="feed_title">For you</string>
+    <string name="feed_hero">City [[picks]]</string>
+    <string name="feed_search_placeholder">Search landmarks or addresses…</string>
+    <string name="feed_curated_eyebrow">Curated collections</string>
+    <string name="feed_recommended_eyebrow">Recommended for you</string>
+    <string name="feed_open_catalog">Catalog</string>
+    <string name="feed_open_route_builder">Route (%1$d)</string>
+
+    <string name="catalog_title">Catalog</string>
+    <string name="catalog_hero">All [[places]]</string>
+    <string name="catalog_view_list">List</string>
+    <string name="catalog_view_map">Map</string>
+    <string name="catalog_filter_all">All</string>
+
+    <string name="poi_detail_add_to_route">Add to route</string>
+    <string name="poi_detail_in_route">In route</string>
+    <string name="poi_detail_coordinates">Coordinates</string>
+    <string name="poi_detail_duration">%1$d min</string>
+
+    <string name="route_builder_title">Route</string>
+    <string name="route_builder_hero">Build your\n[[walk]]</string>
+    <string name="route_builder_optimize">Optimize order (2-opt)</string>
+    <string name="route_builder_start">Start route</string>
+    <string name="route_builder_empty_title">Route basket is empty</string>
+    <string name="route_builder_empty_subtitle">Add landmarks from the map, feed, or catalog.</string>
+    <string name="route_builder_browse_cta">Browse places</string>
+
+    <string name="route_nav_title">Navigation</string>
+    <string name="route_nav_next_stop">Next stop</string>
+    <string name="route_nav_mark_visited">Mark visited</string>
+    <string name="route_nav_finish">Finish route</string>
+    <string name="route_nav_completed_title">Route completed!</string>
+</resources>
