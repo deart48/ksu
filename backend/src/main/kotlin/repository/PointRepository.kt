@@ -15,7 +15,10 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -85,6 +88,51 @@ object GeoAnomalies : Table("geo_anomalies") {
 
 object PointRepository {
     private val logger = LoggerFactory.getLogger("GeoAntiCheat")
+    private const val MAX_FUTURE_SKEW_SECONDS = 300L
+    private const val MAX_OFFLINE_AGE_DAYS = 30L
+
+    fun parseClientRecordedAt(
+        raw: String?,
+        serverNow: LocalDateTime = LocalDateTime.now()
+    ): LocalDateTime {
+        val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return serverNow
+        val parsed = try {
+            if (clean.matches(Regex("^-?\\d+$"))) {
+                val epochMillis = clean.toLongOrNull()
+                    ?: throw ValidationException("Invalid clientRecordedAt epoch milliseconds")
+                if (epochMillis <= 0L) {
+                    throw ValidationException("clientRecordedAt epoch milliseconds must be positive")
+                }
+                LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault())
+            } else {
+                runCatching {
+                    LocalDateTime.ofInstant(
+                        OffsetDateTime.parse(clean).toInstant(),
+                        ZoneId.systemDefault()
+                    )
+                }.recoverCatching {
+                    LocalDateTime.ofInstant(
+                        Instant.parse(clean),
+                        ZoneId.systemDefault()
+                    )
+                }.recoverCatching {
+                    LocalDateTime.parse(clean, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                }.getOrThrow()
+            }
+        } catch (ex: ValidationException) {
+            throw ex
+        } catch (_: Exception) {
+            throw ValidationException("Invalid clientRecordedAt: expected ISO-8601 timestamp or epoch milliseconds")
+        }
+
+        if (parsed.isAfter(serverNow.plusSeconds(MAX_FUTURE_SKEW_SECONDS))) {
+            throw ValidationException("clientRecordedAt cannot be more than $MAX_FUTURE_SKEW_SECONDS seconds in the future")
+        }
+        if (parsed.isBefore(serverNow.minusDays(MAX_OFFLINE_AGE_DAYS))) {
+            throw ValidationException("clientRecordedAt is too old (maximum offline sync age is $MAX_OFFLINE_AGE_DAYS days)")
+        }
+        return parsed
+    }
 
     fun getPoints(questId: String?, userId: String?): List<PointDto> {
         if (questId != null) {
@@ -216,6 +264,8 @@ object PointRepository {
             }
         }
 
+        val effectiveTime = parseClientRecordedAt(request?.clientRecordedAt, now)
+
         val state = transaction {
             val poiRow = Pois
                 .select(Pois.id, Pois.latitude, Pois.longitude)
@@ -249,22 +299,47 @@ object PointRepository {
                         (UserPointProgress.userId eq userId) and
                             (UserPointProgress.visited eq true) and
                             UserPointProgress.visitedAt.isNotNull() and
+                            (UserPointProgress.visitedAt lessEq effectiveTime) and
                             (UserPointProgress.pointId neq pointId)
                     }
                     .orderBy(UserPointProgress.visitedAt to SortOrder.DESC)
                     .limit(1)
                     .singleOrNull()
 
-                val previousVisit = prevRow?.let {
-                    val prevLat = (it[UserPointProgress.checkInLatitude] ?: it[Pois.latitude]).toDouble()
-                    val prevLon = (it[UserPointProgress.checkInLongitude] ?: it[Pois.longitude]).toDouble()
-                    PreviousVisitSnapshot(
-                        pointId = it[UserPointProgress.pointId],
-                        latitude = prevLat,
-                        longitude = prevLon,
-                        visitedAt = it[UserPointProgress.visitedAt]!!
+                val nextRow = UserPointProgress
+                    .innerJoin(Pois, { UserPointProgress.pointId }, { Pois.id })
+                    .select(
+                        UserPointProgress.pointId,
+                        UserPointProgress.visitedAt,
+                        UserPointProgress.checkInLatitude,
+                        UserPointProgress.checkInLongitude,
+                        Pois.latitude,
+                        Pois.longitude
+                    )
+                    .where {
+                        (UserPointProgress.userId eq userId) and
+                            (UserPointProgress.visited eq true) and
+                            UserPointProgress.visitedAt.isNotNull() and
+                            (UserPointProgress.visitedAt greater effectiveTime) and
+                            (UserPointProgress.pointId neq pointId)
+                    }
+                    .orderBy(UserPointProgress.visitedAt to SortOrder.ASC)
+                    .limit(1)
+                    .singleOrNull()
+
+                fun ResultRow.toVisitSnapshot(): PreviousVisitSnapshot {
+                    val vLat = (this[UserPointProgress.checkInLatitude] ?: this[Pois.latitude]).toDouble()
+                    val vLon = (this[UserPointProgress.checkInLongitude] ?: this[Pois.longitude]).toDouble()
+                    return PreviousVisitSnapshot(
+                        pointId = this[UserPointProgress.pointId],
+                        latitude = vLat,
+                        longitude = vLon,
+                        visitedAt = this[UserPointProgress.visitedAt]!!
                     )
                 }
+
+                val previousVisit = prevRow?.toVisitSnapshot()
+                val subsequentVisit = nextRow?.toVisitSnapshot()
 
                 val geoEval = GeoAntiCheat.evaluateCheckIn(
                     poiLatitude = poiRow[Pois.latitude].toDouble(),
@@ -273,19 +348,28 @@ object PointRepository {
                     userLongitude = request.longitude!!,
                     accuracyMeters = request.accuracyMeters,
                     previousVisit = previousVisit,
-                    now = now
+                    now = effectiveTime,
+                    subsequentVisit = subsequentVisit
                 )
 
                 if (!geoEval.allowed) {
                     val anomalyId = UUID.randomUUID().toString()
+                    val referenceVisit = if (geoEval.anomalyType == GeoAntiCheat.ANOMALY_TELEPORT_SUSPECTED &&
+                        subsequentVisit != null &&
+                        (previousVisit == null || geoEval.elapsedSeconds != null)
+                    ) {
+                        previousVisit ?: subsequentVisit
+                    } else {
+                        previousVisit
+                    }
                     GeoAnomalies.insert {
                         it[id] = anomalyId
                         it[GeoAnomalies.userId] = userId
                         it[GeoAnomalies.pointId] = pointId
-                        it[prevPointId] = previousVisit?.pointId
-                        it[prevLat] = previousVisit?.latitude
-                        it[prevLon] = previousVisit?.longitude
-                        it[prevVisitedAt] = previousVisit?.visitedAt
+                        it[prevPointId] = referenceVisit?.pointId
+                        it[prevLat] = referenceVisit?.latitude
+                        it[prevLon] = referenceVisit?.longitude
+                        it[prevVisitedAt] = referenceVisit?.visitedAt
                         it[currLat] = request.latitude
                         it[currLon] = request.longitude
                         it[distanceToPointMeters] = geoEval.distanceToPointMeters
@@ -326,15 +410,15 @@ object PointRepository {
                     userId = userId,
                     pointId = pointId,
                     visited = true,
-                    now = now,
+                    now = effectiveTime,
                     checkInLat = request.latitude,
                     checkInLon = request.longitude,
                     accuracyMeters = request.accuracyMeters,
                     geoVerified = true
                 )
-                syncCollectionProgressInTx(userId, pointId, now)
-                UserRepository.updateActivityStreakInTx(userId, now.toLocalDate(), now)
-                AchievementRepository.evaluateAndGetInTx(userId, now)
+                syncCollectionProgressInTx(userId, pointId, effectiveTime)
+                UserRepository.updateActivityStreakInTx(userId, effectiveTime.toLocalDate(), effectiveTime)
+                AchievementRepository.evaluateAndGetInTx(userId, effectiveTime)
 
                 return@transaction VisitToggleResponse(
                     visited = true,
@@ -346,7 +430,8 @@ object PointRepository {
                     speedFromPreviousMps = geoEval.speedFromPreviousMps?.let(::round2),
                     plausibilityStatus = geoEval.plausibilityStatus,
                     anomalyDetected = false,
-                    anomalyReason = null
+                    anomalyReason = null,
+                    recordedAt = effectiveTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
                 )
             }
 
@@ -355,23 +440,24 @@ object PointRepository {
                 userId = userId,
                 pointId = pointId,
                 visited = targetVisited,
-                now = now,
+                now = effectiveTime,
                 checkInLat = null,
                 checkInLon = null,
                 accuracyMeters = null,
                 geoVerified = false
             )
-            syncCollectionProgressInTx(userId, pointId, now)
+            syncCollectionProgressInTx(userId, pointId, effectiveTime)
             if (targetVisited) {
-                UserRepository.updateActivityStreakInTx(userId, now.toLocalDate(), now)
-                AchievementRepository.evaluateAndGetInTx(userId, now)
+                UserRepository.updateActivityStreakInTx(userId, effectiveTime.toLocalDate(), effectiveTime)
+                AchievementRepository.evaluateAndGetInTx(userId, effectiveTime)
             }
 
             VisitToggleResponse(
                 visited = targetVisited,
                 geoVerified = false,
                 plausibilityStatus = if (targetVisited) "MANUAL" else "UNVISITED",
-                anomalyDetected = false
+                anomalyDetected = false,
+                recordedAt = if (targetVisited) effectiveTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) else null
             )
         }
 

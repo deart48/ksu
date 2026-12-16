@@ -1,6 +1,7 @@
 package config
 
 import io.ktor.server.application.*
+import storage.ObjectStorageProvider
 import java.io.File
 
 object AppConfig {
@@ -35,6 +36,30 @@ object AppConfig {
 
     @Volatile
     var jwtRefreshTtlDays: Long = 30L
+
+    @Volatile
+    var storageBackend: String = "local"
+
+    @Volatile
+    var s3Endpoint: String? = null
+
+    @Volatile
+    var s3Region: String = "us-east-1"
+
+    @Volatile
+    var s3Bucket: String = "myvoronesh-media"
+
+    @Volatile
+    var s3AccessKey: String? = null
+
+    @Volatile
+    var s3SecretKey: String? = null
+
+    @Volatile
+    var s3PathStyle: Boolean = true
+
+    @Volatile
+    var corsAllowedOrigins: List<String> = emptyList()
 
     fun init(application: Application) {
         val cfg = application.environment.config
@@ -89,9 +114,44 @@ object AppConfig {
             ?: cfg.propertyOrNull("jwt.refreshTtlDays")?.getString()?.toLongOrNull()
             ?: 30L
 
+        storageBackend = (System.getenv("STORAGE_BACKEND")
+            ?: cfg.propertyOrNull("storage.backend")?.getString()
+            ?: "local").trim().lowercase()
+
+        s3Endpoint = System.getenv("S3_ENDPOINT")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("storage.s3.endpoint")?.getString()?.takeIf { it.isNotBlank() }
+
+        s3Region = System.getenv("S3_REGION")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("storage.s3.region")?.getString()?.takeIf { it.isNotBlank() }
+            ?: "us-east-1"
+
+        s3Bucket = System.getenv("S3_BUCKET")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("storage.s3.bucket")?.getString()?.takeIf { it.isNotBlank() }
+            ?: "myvoronesh-media"
+
+        s3AccessKey = System.getenv("S3_ACCESS_KEY")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("storage.s3.accessKey")?.getString()?.takeIf { it.isNotBlank() }
+
+        s3SecretKey = System.getenv("S3_SECRET_KEY")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("storage.s3.secretKey")?.getString()?.takeIf { it.isNotBlank() }
+
+        s3PathStyle = (System.getenv("S3_PATH_STYLE")
+            ?: cfg.propertyOrNull("storage.s3.pathStyle")?.getString()
+            ?: "true").toBooleanStrictOrNull() ?: true
+
+        val rawOrigins = System.getenv("CORS_ALLOWED_ORIGINS")?.takeIf { it.isNotBlank() }
+            ?: cfg.propertyOrNull("app.corsAllowedOrigins")?.getString()?.takeIf { it.isNotBlank() }
+        corsAllowedOrigins = rawOrigins
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+        ObjectStorageProvider.initFromConfig()
+
         application.environment.log.info(
-            "AppConfig initialized: baseUrl={}, uploadDir={}, jwtIssuer={}, accessTtlMin={}, refreshTtlDays={}",
-            baseUrl, uploadDir, jwtIssuer, jwtAccessTtlMinutes, jwtRefreshTtlDays
+            "AppConfig initialized: baseUrl={}, uploadDir={}, storageBackend={}, jwtIssuer={}, accessTtlMin={}, refreshTtlDays={}",
+            baseUrl, uploadDir, storageBackend, jwtIssuer, jwtAccessTtlMinutes, jwtRefreshTtlDays
         )
     }
 

@@ -73,7 +73,8 @@ object GeoAntiCheat {
         userLongitude: Double,
         accuracyMeters: Double? = null,
         previousVisit: PreviousVisitSnapshot? = null,
-        now: LocalDateTime = LocalDateTime.now()
+        now: LocalDateTime = LocalDateTime.now(),
+        subsequentVisit: PreviousVisitSnapshot? = null
     ): GeoVerificationResult {
         require(GeoUtils.isValidCoordinate(userLatitude, userLongitude)) {
             "Invalid user coordinates: ($userLatitude, $userLongitude)"
@@ -104,10 +105,26 @@ object GeoAntiCheat {
                 userLatitude,
                 userLongitude
             )
-            val elapsed = Duration.between(previousVisit.visitedAt, now).seconds.coerceAtLeast(1L)
+            val elapsed = abs(Duration.between(previousVisit.visitedAt, now).seconds).coerceAtLeast(1L)
             distanceFromPrev = dist
             elapsedSeconds = elapsed
             speedMps = dist / elapsed.toDouble()
+        }
+
+        var distanceToNext: Double? = null
+        var elapsedToNextSeconds: Long? = null
+        var speedToNextMps: Double? = null
+        if (subsequentVisit != null) {
+            val dist = GeoUtils.haversineDistanceMeters(
+                userLatitude,
+                userLongitude,
+                subsequentVisit.latitude,
+                subsequentVisit.longitude
+            )
+            val elapsed = abs(Duration.between(now, subsequentVisit.visitedAt).seconds).coerceAtLeast(1L)
+            distanceToNext = dist
+            elapsedToNextSeconds = elapsed
+            speedToNextMps = dist / elapsed.toDouble()
         }
 
         if (distanceToPoint > effectiveRadius) {
@@ -144,6 +161,26 @@ object GeoAntiCheat {
                 plausibilityStatus = ANOMALY_TELEPORT_SUSPECTED,
                 anomalyType = ANOMALY_TELEPORT_SUSPECTED,
                 reason = "Обнаружено аномально быстрое перемещение ($kmh км/ч за ${elapsedSeconds} с)"
+            )
+        }
+
+        if (distanceToNext != null &&
+            speedToNextMps != null &&
+            distanceToNext > MIN_TELEPORT_DISTANCE_METERS &&
+            speedToNextMps > MAX_PLAUSIBLE_SPEED_MPS
+        ) {
+            val kmh = (speedToNextMps * 3.6).roundToInt()
+            return GeoVerificationResult(
+                allowed = false,
+                geoVerified = false,
+                distanceToPointMeters = distanceToPoint,
+                effectiveRadiusMeters = effectiveRadius,
+                distanceFromPreviousMeters = distanceToNext,
+                elapsedSeconds = elapsedToNextSeconds,
+                speedFromPreviousMps = speedToNextMps,
+                plausibilityStatus = ANOMALY_TELEPORT_SUSPECTED,
+                anomalyType = ANOMALY_TELEPORT_SUSPECTED,
+                reason = "Обнаружено аномально быстрое перемещение к следующей точке ($kmh км/ч за ${elapsedToNextSeconds} с)"
             )
         }
 

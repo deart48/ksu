@@ -35,7 +35,21 @@ fun Application.configureApplication(initDatabase: Boolean = true) {
         allowMethod(HttpMethod.Delete)
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
-        anyHost()
+        allowHeader(HttpHeaders.Accept)
+        val allowedOrigins = AppConfig.corsAllowedOrigins
+        if (allowedOrigins.isEmpty()) {
+            anyHost()
+        } else {
+            allowedOrigins.forEach { origin ->
+                val uri = runCatching { java.net.URI(origin) }.getOrNull()
+                val host = uri?.host
+                if (!host.isNullOrBlank()) {
+                    val hostWithPort = if (uri.port > 0) "$host:${uri.port}" else host
+                    val scheme = uri.scheme?.lowercase() ?: "https"
+                    allowHost(hostWithPort, schemes = listOf(scheme))
+                }
+            }
+        }
     }
 
     install(ContentNegotiation) {

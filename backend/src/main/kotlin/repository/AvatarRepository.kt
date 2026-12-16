@@ -7,14 +7,13 @@ import dto.AvatarUploadResponse
 import io.ktor.http.*
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
-import java.io.File
+import storage.ObjectStorageProvider
 import java.io.InputStream
 import java.time.LocalDateTime
 
 object AvatarRepository {
 
     private const val RELATIVE_AVATAR_DIR = "avatars"
-    private val uploadRoot get() = File(AppConfig.uploadDir)
 
     fun uploadAvatar(
         userId: String,
@@ -25,6 +24,7 @@ object AvatarRepository {
         Validation.requireUuid(userId, "userId")
         val extension = Validation.validateImageExtension(fileName)
         Validation.validateImageContentType(contentType)
+        val mimeType = Validation.resolveImageMimeType(extension, contentType)
 
         val oldAvatarUrl = transaction {
             val row = Users
@@ -35,13 +35,25 @@ object AvatarRepository {
             row[Users.avatarUrl]
         }
 
+        val storage = ObjectStorageProvider.get()
         val relativePath = "$RELATIVE_AVATAR_DIR/$userId.$extension"
-        val savedFile = Validation.streamImageToFile(
+        val stagedFile = Validation.streamImageToTempFile(
             inputStream = inputStream,
-            baseDir = uploadRoot,
-            relativeTargetPath = relativePath,
             maxBytes = AppConfig.maxAvatarSizeBytes
         )
+
+        try {
+            stagedFile.inputStream().use { fileStream ->
+                storage.putObject(
+                    key = relativePath,
+                    inputStream = fileStream,
+                    sizeBytes = stagedFile.length(),
+                    contentType = mimeType
+                )
+            }
+        } finally {
+            stagedFile.delete()
+        }
 
         try {
             transaction {
@@ -51,17 +63,12 @@ object AvatarRepository {
                 }
             }
         } catch (ex: Throwable) {
-            savedFile.delete()
+            runCatching { storage.deleteObject(relativePath) }
             throw ex
         }
 
         if (oldAvatarUrl != null && oldAvatarUrl != relativePath) {
-            runCatching {
-                val oldFile = Validation.resolveSafePath(uploadRoot, oldAvatarUrl)
-                if (oldFile.exists() && oldFile.isFile) {
-                    oldFile.delete()
-                }
-            }
+            runCatching { storage.deleteObject(oldAvatarUrl) }
         }
 
         return AvatarUploadResponse(
@@ -88,12 +95,7 @@ object AvatarRepository {
         }
 
         if (oldAvatarUrl != null) {
-            runCatching {
-                val oldFile = Validation.resolveSafePath(uploadRoot, oldAvatarUrl)
-                if (oldFile.exists() && oldFile.isFile) {
-                    oldFile.delete()
-                }
-            }
+            runCatching { ObjectStorageProvider.get().deleteObject(oldAvatarUrl) }
         }
         return true
     }

@@ -186,4 +186,90 @@ class Phase4GeoAntiCheatTest {
             assertFalse(legacyJson["data"].asJsonObject["visited"].asBoolean)
         }
     }
+
+    @Test
+    fun `offline check-in clientRecordedAt supports ISO-8601 and epoch millis, validates bounds, and handles out-of-order sync`() {
+        TestSupport.seedCollection("parks", "Парки", orderIndex = 1)
+        TestSupport.seedCollection("memory", "Память", orderIndex = 2)
+        // ~4.4 km apart
+        TestSupport.seedPoi("park_1", "parks", "Кольцовский сквер", latitude = 51.6659, longitude = 39.2021)
+        TestSupport.seedPoi(
+            "78e6bfea-d8ef-11f0-b4b0-d88083cf072b",
+            "memory",
+            "Памятник Славы",
+            latitude = 51.70357,
+            longitude = 39.182394
+        )
+        TestSupport.seedPoi("park_2", "parks", "Петровский сквер", latitude = 51.6722, longitude = 39.2131)
+
+        val userId = TestSupport.seedUser("offline_walker")
+        val token = Security.generateAccessToken(userId, UserRoles.USER)
+
+        val nowInstant = java.time.Instant.now()
+        val twoHoursAgoIso = nowInstant.minusSeconds(7200).toString()
+        val oneHourAgoEpochMillis = nowInstant.minusSeconds(3600).toEpochMilli()
+        val futureIso = nowInstant.plusSeconds(3600).toString()
+        val staleIso = nowInstant.minusSeconds(31L * 24 * 3600).toString()
+
+        TestSupport.withTestApp(uploadDir) {
+            // 1. Newer check-in synced first (1 hour ago via numeric epoch millis) at Monument of Glory
+            val newerRes = client.post("/api/v1/points/78e6bfea-d8ef-11f0-b4b0-d88083cf072b/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.70357,"longitude":39.182394,"accuracyMeters":10.0,"clientRecordedAt":$oneHourAgoEpochMillis}""")
+            }
+            assertEquals(HttpStatusCode.OK, newerRes.status)
+            val newerData = gson.fromJson(newerRes.bodyAsText(), JsonObject::class.java)["data"].asJsonObject
+            assertTrue(newerData["visited"].asBoolean)
+            assertTrue(newerData["geoVerified"].asBoolean)
+            assertNotNull(newerData["recordedAt"])
+
+            // 2. Older offline check-in (2 hours ago via ISO-8601) at Koltsovsky Park synced AFTER newer check-in ->
+            //    4.4 km over 1 hour = ~1.22 m/s (plausible, NOT false-positive teleport!)
+            val olderRes = client.post("/api/v1/points/park_1/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.6659,"longitude":39.2021,"accuracyMeters":12.0,"clientRecordedAt":"$twoHoursAgoIso"}""")
+            }
+            assertEquals(HttpStatusCode.OK, olderRes.status)
+            val olderData = gson.fromJson(olderRes.bodyAsText(), JsonObject::class.java)["data"].asJsonObject
+            assertTrue(olderData["visited"].asBoolean)
+            assertTrue(olderData["geoVerified"].asBoolean)
+
+            // 3. Offline check-in only 5 seconds after Monument of Glory (4.4 km away) -> TELEPORT_SUSPECTED
+            val fiveSecAfterNewerIso = nowInstant.minusSeconds(3595).toString()
+            val teleportRes = client.post("/api/v1/points/park_2/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.6722,"longitude":39.2131,"accuracyMeters":10.0,"clientRecordedAt":"$fiveSecAfterNewerIso"}""")
+            }
+            assertEquals(HttpStatusCode.UnprocessableEntity, teleportRes.status)
+            assertEquals(
+                "TELEPORT_SUSPECTED",
+                gson.fromJson(teleportRes.bodyAsText(), JsonObject::class.java)["data"].asJsonObject["plausibilityStatus"].asString
+            )
+
+            // 4. Reject future, stale, and malformed clientRecordedAt with 400
+            val futureRes = client.post("/api/v1/points/park_2/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.6722,"longitude":39.2131,"clientRecordedAt":"$futureIso"}""")
+            }
+            assertEquals(HttpStatusCode.BadRequest, futureRes.status)
+
+            val staleRes = client.post("/api/v1/points/park_2/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.6722,"longitude":39.2131,"clientRecordedAt":"$staleIso"}""")
+            }
+            assertEquals(HttpStatusCode.BadRequest, staleRes.status)
+
+            val malformedRes = client.post("/api/v1/points/park_2/check-in") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"latitude":51.6722,"longitude":39.2131,"clientRecordedAt":"not-a-timestamp"}""")
+            }
+            assertEquals(HttpStatusCode.BadRequest, malformedRes.status)
+        }
+    }
 }
