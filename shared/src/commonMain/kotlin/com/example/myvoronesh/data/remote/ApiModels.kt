@@ -140,7 +140,8 @@ data class VisitToggleRequest(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val accuracyMeters: Double? = null,
-    val visited: Boolean? = null
+    val visited: Boolean? = null,
+    val clientRecordedAt: String? = null
 )
 
 @Serializable
@@ -154,7 +155,8 @@ data class VisitToggleResponse(
     val speedFromPreviousMps: Double? = null,
     val plausibilityStatus: String = "MANUAL",
     val anomalyDetected: Boolean = false,
-    val anomalyReason: String? = null
+    val anomalyReason: String? = null,
+    val recordedAt: String? = null
 )
 
 @Serializable

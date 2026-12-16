@@ -296,4 +296,20 @@
     <string name="forgot_password_reset_cta">Update password</string>
     <string name="forgot_password_reset_success">Password updated! You can log in now.</string>
     <string name="forgot_password_token_required">Enter the reset token</string>
+
+    <!-- Phase 5: Offline cache, sync & quest prefetch -->
+    <string name="offline_mode_badge">Offline mode</string>
+    <string name="offline_sync_pending">Pending sync: %1$d</string>
+    <string name="offline_mode_with_pending">Offline mode · %1$d pending</string>
+    <string name="offline_sync_syncing">Syncing changes…</string>
+    <string name="offline_sync_retry">Sync</string>
+    <string name="offline_sync_status_title">Offline &amp; sync</string>
+    <string name="offline_sync_all_synced">Everything synced</string>
+    <string name="geo_checkin_offline_queued">Saved offline — will sync when online</string>
+    <string name="quest_offline_download">Download quest offline</string>
+    <string name="quest_offline_downloading">Downloading offline…</string>
+    <string name="quest_offline_downloaded">Available offline</string>
+    <string name="quest_offline_downloaded_badge">Offline</string>
+    <string name="quest_offline_saved_summary">Saved offline: %1$d places, %2$d photos</string>
+    <string name="quest_offline_download_failed">Offline download incomplete: %1$s</string>
 </resources>

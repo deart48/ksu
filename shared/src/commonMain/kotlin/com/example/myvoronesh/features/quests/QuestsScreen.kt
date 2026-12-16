@@ -27,8 +27,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +71,12 @@ import myvoronesh.shared.generated.resources.quest_detail_header
 import myvoronesh.shared.generated.resources.quest_detail_open_map
 import myvoronesh.shared.generated.resources.quest_detail_points_eyebrow
 import myvoronesh.shared.generated.resources.quest_detail_progress
+import myvoronesh.shared.generated.resources.quest_offline_download
+import myvoronesh.shared.generated.resources.quest_offline_download_failed
+import myvoronesh.shared.generated.resources.quest_offline_downloaded
+import myvoronesh.shared.generated.resources.quest_offline_downloaded_badge
+import myvoronesh.shared.generated.resources.quest_offline_downloading
+import myvoronesh.shared.generated.resources.quest_offline_saved_summary
 import myvoronesh.shared.generated.resources.quests_add_pill
 import myvoronesh.shared.generated.resources.quests_added_pill
 import myvoronesh.shared.generated.resources.quests_hero
@@ -86,6 +95,7 @@ fun QuestsScreen(
 ) {
     val quests by questsViewModel.allQuests.collectAsState()
     val selectedIds by questsViewModel.selectedQuestIds.collectAsState()
+    val offlineDownloadedIds by questsViewModel.offlineDownloadedQuestIds.collectAsState()
     val mapState by mapViewModel.uiState.collectAsState()
     val tokens = MyVoroneshTheme.colors
 
@@ -151,6 +161,7 @@ fun QuestsScreen(
                     QuestCardItem(
                         quest = quest,
                         isSelected = isSelected,
+                        isOfflineDownloaded = quest.id in offlineDownloadedIds,
                         doneCount = doneCount,
                         totalCount = totalCount,
                         onOpenDetail = { onOpenQuestDetail(quest.id) },
@@ -178,6 +189,7 @@ fun QuestsScreen(
 private fun QuestCardItem(
     quest: Quest,
     isSelected: Boolean,
+    isOfflineDownloaded: Boolean,
     doneCount: Int,
     totalCount: Int,
     onOpenDetail: () -> Unit,
@@ -321,7 +333,7 @@ private fun QuestCardItem(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AccessTime,
@@ -334,6 +346,32 @@ private fun QuestCardItem(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = tokens.muted
                             )
+                            if (isOfflineDownloaded) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = tokens.success.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CloudDone,
+                                            contentDescription = null,
+                                            tint = tokens.success,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(Res.string.quest_offline_downloaded_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.success,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         Icon(
@@ -360,8 +398,15 @@ fun QuestDetailScreen(
     mapViewModel: MapViewModel = koinViewModel()
 ) {
     val quests by questsViewModel.allQuests.collectAsState()
+    val offlineDownloadedIds by questsViewModel.offlineDownloadedQuestIds.collectAsState()
+    val downloadingIds by questsViewModel.downloadingQuestIds.collectAsState()
+    val lastDownloadResult by questsViewModel.lastDownloadResult.collectAsState()
     val mapState by mapViewModel.uiState.collectAsState()
     val tokens = MyVoroneshTheme.colors
+
+    val isDownloaded = questId in offlineDownloadedIds
+    val isDownloading = questId in downloadingIds
+    val downloadFeedback = lastDownloadResult?.takeIf { it.questId == questId }
 
     val quest = quests.find { it.id == questId }
     val questPoints = mapState.questPoints
@@ -514,6 +559,92 @@ fun QuestDetailScreen(
                                     .height(8.dp)
                                     .clip(CircleShape)
                             )
+                        }
+                    }
+                }
+
+                item {
+                    Surface(
+                        onClick = {
+                            if (!isDownloading) {
+                                questsViewModel.downloadQuestOffline(questId)
+                            }
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isDownloaded) tokens.success.copy(alpha = 0.12f) else tokens.card,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDownloaded) tokens.success.copy(alpha = 0.55f) else tokens.lineStrong
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (isDownloading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = tokens.yellow
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (isDownloaded) {
+                                                Icons.Rounded.CloudDone
+                                            } else {
+                                                Icons.Rounded.CloudDownload
+                                            },
+                                            contentDescription = null,
+                                            tint = if (isDownloaded) tokens.success else tokens.yellow,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = when {
+                                            isDownloading -> stringResource(Res.string.quest_offline_downloading)
+                                            isDownloaded -> stringResource(Res.string.quest_offline_downloaded)
+                                            else -> stringResource(Res.string.quest_offline_download)
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = tokens.text,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = tokens.muted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (downloadFeedback != null) {
+                                Text(
+                                    text = if (downloadFeedback.success) {
+                                        stringResource(
+                                            Res.string.quest_offline_saved_summary,
+                                            downloadFeedback.pointsCached,
+                                            downloadFeedback.imagesPrefetched
+                                        )
+                                    } else {
+                                        stringResource(
+                                            Res.string.quest_offline_download_failed,
+                                            downloadFeedback.errorMessage ?: ""
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (downloadFeedback.success) tokens.success else tokens.danger
+                                )
+                            }
                         }
                     }
                 }

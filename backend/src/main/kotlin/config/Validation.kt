@@ -65,6 +65,13 @@ object Validation {
         return value
     }
 
+    fun requireTagId(value: String?, fieldName: String = "tagId"): String {
+        if (value.isNullOrBlank() || !COLLECTION_ID_REGEX.matches(value)) {
+            throw ValidationException("Invalid $fieldName")
+        }
+        return value
+    }
+
     fun validateImageExtension(fileName: String?): String {
         val cleanName = fileName?.trim().orEmpty()
         val ext = cleanName.substringAfterLast('.', "").lowercase()
@@ -82,6 +89,22 @@ object Validation {
         if (mime == "application/octet-stream") return
         if (mime !in ALLOWED_IMAGE_CONTENT_TYPES) {
             throw ValidationException("Unsupported Content-Type '$mime'. Only image uploads are allowed")
+        }
+    }
+
+    fun resolveImageMimeType(extension: String, contentType: ContentType? = null): String {
+        if (contentType != null) {
+            val mime = "${contentType.contentType}/${contentType.contentSubtype}".lowercase()
+            if (mime in ALLOWED_IMAGE_CONTENT_TYPES) {
+                return if (mime == "image/jpg") "image/jpeg" else mime
+            }
+        }
+        return when (extension.lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "application/octet-stream"
         }
     }
 
@@ -111,22 +134,14 @@ object Validation {
     }
 
     /**
-     * Streams an image upload directly to disk with a strict byte cap and magic-byte verification.
-     * Avoids buffering full files in memory via `readBytes()`.
+     * Streams an image upload into a temporary file with a strict byte cap and magic-byte verification.
+     * Caller owns deleting the returned file.
      */
-    fun streamImageToFile(
+    fun streamImageToTempFile(
         inputStream: InputStream,
-        baseDir: File,
-        relativeTargetPath: String,
         maxBytes: Long
     ): File {
-        val targetFile = resolveSafePath(baseDir, relativeTargetPath)
-        val parentDir = targetFile.parentFile
-        if (!parentDir.exists() && !parentDir.mkdirs()) {
-            throw IllegalStateException("Failed to create upload directory")
-        }
-
-        val tempFile = File.createTempFile("upload-", ".tmp", parentDir)
+        val tempFile = File.createTempFile("upload-stage-", ".tmp")
         var totalBytes = 0L
         val header = ByteArray(12)
         var headerRead = 0
@@ -161,6 +176,31 @@ object Validation {
                 throw ValidationException("File content does not match a valid image format (JPEG, PNG, GIF, or WebP)")
             }
 
+            return tempFile
+        } catch (ex: Throwable) {
+            tempFile.delete()
+            throw ex
+        }
+    }
+
+    /**
+     * Streams an image upload directly to disk with a strict byte cap and magic-byte verification.
+     * Avoids buffering full files in memory via `readBytes()`.
+     */
+    fun streamImageToFile(
+        inputStream: InputStream,
+        baseDir: File,
+        relativeTargetPath: String,
+        maxBytes: Long
+    ): File {
+        val targetFile = resolveSafePath(baseDir, relativeTargetPath)
+        val parentDir = targetFile.parentFile
+        if (!parentDir.exists() && !parentDir.mkdirs()) {
+            throw IllegalStateException("Failed to create upload directory")
+        }
+
+        val tempFile = streamImageToTempFile(inputStream, maxBytes)
+        try {
             Files.move(
                 tempFile.toPath(),
                 targetFile.toPath(),

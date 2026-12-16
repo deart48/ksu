@@ -1,11 +1,12 @@
 package routes
 
 import config.*
+import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import repository.PhotoRepository
-import java.io.File
+import storage.ObjectStorageProvider
 
 private val ALLOWED_UPLOAD_CATEGORIES = setOf("photos", "avatars", "points", "quests", "achievements")
 
@@ -16,6 +17,7 @@ private val ALLOWED_UPLOAD_CATEGORIES = setOf("photos", "avatars", "points", "qu
  *  - Strict canonical path containment (prevents `../`, encoded `%2e%2e`, backslash & symlink escapes)
  *  - Category allowlist (`photos`, `avatars`, `points`, `quests`, `achievements`)
  *  - Owner / `is_public` / `ADMIN` access control on `photos/...`
+ *  - Streams objects from the configured [storage.ObjectStorage] backend (`local` or `minio`)
  */
 fun Route.uploadRoutes() {
     get("/uploads/{path...}") {
@@ -47,8 +49,6 @@ fun Route.uploadRoutes() {
         }
 
         val relativePath = segments.joinToString("/")
-        val baseDir = File(AppConfig.uploadDir)
-        val resolvedFile = Validation.resolveSafePath(baseDir, relativePath)
 
         if (category == "photos") {
             val accessRecord = PhotoRepository.findPhotoAccessByUrl(relativePath)
@@ -61,10 +61,30 @@ fun Route.uploadRoutes() {
             }
         }
 
-        if (!resolvedFile.exists() || !resolvedFile.isFile) {
-            throw ResourceNotFoundException("File not found")
-        }
+        val storedObject = ObjectStorageProvider.get().getObjectStream(relativePath)
+            ?: throw ResourceNotFoundException("File not found")
 
-        call.respondFile(resolvedFile)
+        try {
+            val contentType = storedObject.contentType
+                ?.let { runCatching { ContentType.parse(it) }.getOrNull() }
+                ?: ContentType.defaultForFilePath(relativePath)
+            val cacheControl = if (category == "avatars") {
+                "private, max-age=300"
+            } else {
+                "private, max-age=86400"
+            }
+            call.response.header(HttpHeaders.CacheControl, cacheControl)
+            storedObject.sizeBytes?.let { size ->
+                call.response.header(HttpHeaders.ContentLength, size.toString())
+            }
+            call.respondOutputStream(contentType = contentType, status = HttpStatusCode.OK) {
+                storedObject.inputStream.use { input ->
+                    input.copyTo(this)
+                }
+            }
+        } catch (ex: Throwable) {
+            runCatching { storedObject.close() }
+            throw ex
+        }
     }
 }

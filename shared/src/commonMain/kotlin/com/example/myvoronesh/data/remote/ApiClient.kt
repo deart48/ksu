@@ -3,7 +3,9 @@ package com.example.myvoronesh.data.remote
 import com.example.myvoronesh.core.platform.AppEnvironment
 import com.example.myvoronesh.core.platform.PickedImage
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
@@ -34,6 +36,7 @@ import io.ktor.http.contentType
 import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -44,6 +47,20 @@ class ApiHttpException(
     val serverMessage: String? = null,
     override val message: String = serverMessage ?: "HTTP $statusCode"
 ) : Exception(message)
+
+fun isNetworkOrTransientError(error: Throwable): Boolean {
+    if (error is CancellationException) throw error
+    if (error is ApiHttpException) {
+        return error.statusCode >= 500 || error.statusCode == 408 || error.statusCode == 429
+    }
+    return true
+}
+
+internal sealed interface RefreshAttemptResult {
+    data class Success(val auth: AuthResponse) : RefreshAttemptResult
+    data class InvalidSession(val statusCode: Int, val message: String? = null) : RefreshAttemptResult
+    data class TransientFailure(val cause: Throwable? = null, val statusCode: Int? = null) : RefreshAttemptResult
+}
 
 interface ApiService {
     suspend fun login(request: LoginRequest): AuthResponse
@@ -126,7 +143,9 @@ interface ApiService {
 class ApiClient(
     private val tokenManager: TokenManager,
     private val sessionEventBus: SessionEventBus,
-    private val environment: AppEnvironment
+    private val environment: AppEnvironment,
+    private val httpClientEngine: HttpClientEngine? = null,
+    private val refreshClientEngine: HttpClientEngine? = null
 ) {
     private val normalizedBaseUrl: String = environment.normalizedBaseUrl
     private val baseHost: String? = runCatching { Url(normalizedBaseUrl).host }.getOrNull()
@@ -156,8 +175,17 @@ class ApiClient(
     private fun isExcludedFromRefresh(encodedPath: String): Boolean =
         isPublicAuthPath(encodedPath) || encodedPath.endsWith("/auth/logout")
 
+    private fun createClient(
+        engine: HttpClientEngine?,
+        configure: HttpClientConfig<*>.() -> Unit
+    ): HttpClient = if (engine != null) {
+        HttpClient(engine, configure)
+    } else {
+        HttpClient(configure)
+    }
+
     private val refreshClient: HttpClient by lazy {
-        HttpClient {
+        createClient(refreshClientEngine ?: httpClientEngine) {
             install(ContentNegotiation) {
                 json(this@ApiClient.json)
             }
@@ -180,7 +208,7 @@ class ApiClient(
     }
 
     val httpClient: HttpClient by lazy {
-        HttpClient {
+        createClient(httpClientEngine) {
             install(ContentNegotiation) {
                 json(this@ApiClient.json)
             }
@@ -235,27 +263,42 @@ class ApiClient(
 
                             val currentRefresh = tokenManager.refreshToken
                             if (currentRefresh.isNullOrBlank()) {
-                                tokenManager.clear()
-                                sessionEventBus.notifySessionExpired()
+                                // Only invalidate if the server explicitly rejected with 401/403
+                                if (response.status == HttpStatusCode.Unauthorized ||
+                                    response.status == HttpStatusCode.Forbidden
+                                ) {
+                                    tokenManager.clear()
+                                    sessionEventBus.notifySessionExpired()
+                                }
                                 return@withLock null
                             }
 
-                            val refreshed = executeRefresh(currentRefresh)
-                            if (refreshed == null) {
-                                tokenManager.clear()
-                                sessionEventBus.notifySessionExpired()
-                                return@withLock null
-                            }
+                            when (val attempt = executeRefresh(currentRefresh)) {
+                                is RefreshAttemptResult.Success -> {
+                                    val refreshed = attempt.auth
+                                    val newAccess = refreshed.resolvedAccessToken()
+                                        ?: return@withLock null
+                                    val nextRefresh = refreshed.refreshToken ?: currentRefresh
+                                    tokenManager.updateTokens(
+                                        accessToken = newAccess,
+                                        refreshToken = nextRefresh,
+                                        expiresInSeconds = refreshed.expiresIn,
+                                        user = refreshed.user
+                                    )
+                                    BearerTokens(newAccess, nextRefresh)
+                                }
 
-                            val newAccess = refreshed.resolvedAccessToken() ?: return@withLock null
-                            val nextRefresh = refreshed.refreshToken ?: currentRefresh
-                            tokenManager.updateTokens(
-                                accessToken = newAccess,
-                                refreshToken = nextRefresh,
-                                expiresInSeconds = refreshed.expiresIn,
-                                user = refreshed.user
-                            )
-                            BearerTokens(newAccess, nextRefresh)
+                                is RefreshAttemptResult.InvalidSession -> {
+                                    tokenManager.clear()
+                                    sessionEventBus.notifySessionExpired()
+                                    null
+                                }
+
+                                is RefreshAttemptResult.TransientFailure -> {
+                                    // Preserve TokenManager during offline/IO/5xx errors so the user stays logged in
+                                    null
+                                }
+                            }
                         }
                     }
                 }
@@ -263,18 +306,42 @@ class ApiClient(
         }
     }
 
-    private suspend fun executeRefresh(refreshToken: String): AuthResponse? {
+    internal suspend fun executeRefresh(refreshToken: String): RefreshAttemptResult {
         return try {
             val response = refreshClient.post("${normalizedBaseUrl}api/v1/auth/refresh") {
                 contentType(ContentType.Application.Json)
                 header(HttpHeaders.Accept, ContentType.Application.Json.toString())
                 setBody(RefreshTokenRequest(refreshToken))
             }
-            if (!response.status.isSuccess()) return null
-            val parsed: AuthResponse = response.body()
-            if (parsed.success && parsed.resolvedAccessToken() != null) parsed else null
-        } catch (_: Exception) {
-            null
+            when {
+                response.status == HttpStatusCode.Unauthorized ||
+                    response.status == HttpStatusCode.Forbidden ||
+                    response.status == HttpStatusCode.BadRequest -> {
+                    RefreshAttemptResult.InvalidSession(response.status.value)
+                }
+
+                response.status.value >= 500 ||
+                    response.status == HttpStatusCode.RequestTimeout ||
+                    response.status == HttpStatusCode.TooManyRequests -> {
+                    RefreshAttemptResult.TransientFailure(statusCode = response.status.value)
+                }
+
+                !response.status.isSuccess() -> {
+                    RefreshAttemptResult.TransientFailure(statusCode = response.status.value)
+                }
+
+                else -> {
+                    val parsed: AuthResponse = response.body()
+                    if (parsed.success && parsed.resolvedAccessToken() != null) {
+                        RefreshAttemptResult.Success(parsed)
+                    } else {
+                        RefreshAttemptResult.InvalidSession(response.status.value, parsed.message)
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            RefreshAttemptResult.TransientFailure(cause = e)
         }
     }
 

@@ -2,6 +2,8 @@ package com.example.myvoronesh.data.local
 
 import com.example.myvoronesh.core.platform.GeoPoint
 import com.example.myvoronesh.core.platform.KeyValueStorage
+import com.example.myvoronesh.core.platform.currentTimeMillis
+import com.example.myvoronesh.core.utils.currentIsoUtcTimestamp
 import com.example.myvoronesh.core.utils.haversineDistanceMeters
 import com.example.myvoronesh.core.utils.optimizeRouteNearestNeighbor2Opt
 import com.example.myvoronesh.core.utils.totalRouteDistanceMeters
@@ -14,8 +16,10 @@ import com.example.myvoronesh.data.remote.SavedRouteDto
 import com.example.myvoronesh.data.remote.TagDto
 import com.example.myvoronesh.data.remote.TspAlgorithmComparisonDto
 import com.example.myvoronesh.data.remote.UpdateInterestsRequest
+import com.example.myvoronesh.data.remote.isNetworkOrTransientError
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.models.Quest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,20 +96,29 @@ interface InterestsRepository {
 
 class LocalInterestsRepository(
     private val storage: KeyValueStore,
-    private val apiService: ApiService? = null
+    private val apiService: ApiService? = null,
+    private val cacheStore: OfflineCacheStore? = null,
+    private val syncManager: OfflineSyncManager? = null
 ) : InterestsRepository {
-    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
-        this(PlatformKeyValueStore(storage), apiService)
+    constructor(
+        storage: KeyValueStorage,
+        apiService: ApiService? = null,
+        cacheStore: OfflineCacheStore? = null,
+        syncManager: OfflineSyncManager? = null
+    ) : this(PlatformKeyValueStore(storage), apiService, cacheStore, syncManager)
 
-    private val _selectedInterests = MutableStateFlow(readSet(KEY_INTERESTS))
+    private val _selectedInterests = MutableStateFlow(
+        cacheStore?.getCachedUserInterests()?.first?.takeIf { it.isNotEmpty() } ?: readSet(KEY_INTERESTS)
+    )
     override val selectedInterests: StateFlow<Set<String>> = _selectedInterests.asStateFlow()
 
     private val _hasCompletedOnboarding = MutableStateFlow(
-        storage.getBoolean(KEY_INTERESTS_DONE, false)
+        (cacheStore?.getCachedUserInterests()?.second == true) ||
+            storage.getBoolean(KEY_INTERESTS_DONE, false)
     )
     override val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
 
-    private val _availableTags = MutableStateFlow<List<TagDto>>(emptyList())
+    private val _availableTags = MutableStateFlow(cacheStore?.getCachedTags().orEmpty())
     override val availableTags: StateFlow<List<TagDto>> = _availableTags.asStateFlow()
 
     override fun toggleInterest(themeId: String) {
@@ -118,14 +131,26 @@ class LocalInterestsRepository(
     override fun saveInterests(themeIds: Set<String>) {
         _selectedInterests.value = themeIds
         storage.putString(KEY_INTERESTS, themeIds.joinToString(","))
+        cacheStore?.upsertUserInterests(
+            tagIds = themeIds,
+            onboardingCompleted = _hasCompletedOnboarding.value
+        )
     }
 
     override fun markOnboardingCompleted() {
         _hasCompletedOnboarding.value = true
         storage.putBoolean(KEY_INTERESTS_DONE, true)
+        cacheStore?.upsertUserInterests(
+            tagIds = _selectedInterests.value,
+            onboardingCompleted = true
+        )
     }
 
     override suspend fun syncTagsFromServer(): List<TagDto> {
+        if (_availableTags.value.isEmpty() && cacheStore != null) {
+            val cached = cacheStore.getCachedTags()
+            if (cached.isNotEmpty()) _availableTags.value = cached
+        }
         val api = apiService ?: return _availableTags.value
         val tags = runCatching { api.getTags() }
             .getOrNull()
@@ -133,34 +158,62 @@ class LocalInterestsRepository(
             ?.data
             ?: return _availableTags.value
         _availableTags.value = tags
+        cacheStore?.upsertTags(tags)
         return tags
     }
 
     override suspend fun syncUserInterestsFromServer() {
         val api = apiService ?: return
+        if (cacheStore?.hasPendingAction(PendingActionTypes.UPDATE_INTERESTS, "interests") == true) {
+            return
+        }
         val res = runCatching { api.getUserInterests() }.getOrNull()
         val data = res?.takeIf { it.success }?.data ?: return
         if (data.tagIds.isNotEmpty() || _selectedInterests.value.isEmpty()) {
-            saveInterests(data.tagIds.toSet())
+            _selectedInterests.value = data.tagIds.toSet()
+            storage.putString(KEY_INTERESTS, data.tagIds.joinToString(","))
         }
         if (data.hasCompletedOnboarding) {
-            markOnboardingCompleted()
+            _hasCompletedOnboarding.value = true
+            storage.putBoolean(KEY_INTERESTS_DONE, true)
         }
+        cacheStore?.upsertUserInterests(
+            tagIds = _selectedInterests.value,
+            weights = data.weights,
+            onboardingCompleted = _hasCompletedOnboarding.value
+        )
     }
 
     override suspend fun saveInterestsToServer(themeIds: Set<String>): Boolean {
         saveInterests(themeIds)
         markOnboardingCompleted()
         val api = apiService ?: return false
-        return runCatching {
+        if (syncManager != null && !syncManager.isOnline.value) {
+            syncManager.enqueueUpdateInterests(themeIds.toList())
+            return true
+        }
+        return try {
             val response = api.updateUserInterests(UpdateInterestsRequest(themeIds.toList()))
             if (response.success && response.data != null) {
                 saveInterests(response.data.tagIds.toSet())
+                cacheStore?.upsertUserInterests(
+                    tagIds = response.data.tagIds.toSet(),
+                    weights = response.data.weights,
+                    onboardingCompleted = true
+                )
                 true
             } else {
                 false
             }
-        }.getOrDefault(false)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                syncManager.enqueueUpdateInterests(themeIds.toList())
+                true
+            } else {
+                false
+            }
+        }
     }
 
     private fun readSet(key: String): Set<String> =
@@ -187,12 +240,20 @@ interface FavoritesRepository {
 
 class LocalFavoritesRepository(
     private val storage: KeyValueStore,
-    private val apiService: ApiService? = null
+    private val apiService: ApiService? = null,
+    private val cacheStore: OfflineCacheStore? = null,
+    private val syncManager: OfflineSyncManager? = null
 ) : FavoritesRepository {
-    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
-        this(PlatformKeyValueStore(storage), apiService)
+    constructor(
+        storage: KeyValueStorage,
+        apiService: ApiService? = null,
+        cacheStore: OfflineCacheStore? = null,
+        syncManager: OfflineSyncManager? = null
+    ) : this(PlatformKeyValueStore(storage), apiService, cacheStore, syncManager)
 
-    private val _favoritePointIds = MutableStateFlow(readSet())
+    private val _favoritePointIds = MutableStateFlow(
+        cacheStore?.getCachedFavoriteIds()?.takeIf { it.isNotEmpty() } ?: readSet()
+    )
     override val favoritePointIds: StateFlow<Set<String>> = _favoritePointIds.asStateFlow()
 
     override fun toggleFavorite(pointId: String) {
@@ -200,6 +261,7 @@ class LocalFavoritesRepository(
             if (pointId in current) current - pointId else current + pointId
         }
         persistSet(next)
+        cacheStore?.setFavorite(pointId, pointId in next)
     }
 
     override fun isFavorite(pointId: String): Boolean = pointId in _favoritePointIds.value
@@ -208,24 +270,44 @@ class LocalFavoritesRepository(
         val api = apiService ?: return
         val res = runCatching { api.getFavorites() }.getOrNull()
         val data = res?.takeIf { it.success }?.data ?: return
-        persistSet(data.pointIds.toSet())
+        if (cacheStore != null) {
+            cacheStore.replaceFavorites(data.pointIds.toSet())
+            val effective = cacheStore.getCachedFavoriteIds()
+            _favoritePointIds.value = effective
+            storage.putString(KEY_FAVORITES, effective.joinToString(","))
+        } else {
+            persistSet(data.pointIds.toSet())
+        }
     }
 
     override suspend fun toggleFavoriteRemote(pointId: String): Boolean {
         val wasFavorite = isFavorite(pointId)
+        val nowFavorite = !wasFavorite
         toggleFavorite(pointId)
-        val api = apiService ?: return !wasFavorite
-        runCatching {
+        val api = apiService ?: return nowFavorite
+
+        if (syncManager != null && !syncManager.isOnline.value) {
+            syncManager.enqueueFavorite(pointId, nowFavorite)
+            return nowFavorite
+        }
+
+        try {
             if (wasFavorite) {
                 api.removeFavorite(pointId)
             } else {
                 api.addFavorite(pointId)
             }
-        }.onFailure {
-            // Revert if backend rejected? Keep optimistic local state if offline,
-            // only revert on explicit HTTP error != network error if needed.
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                syncManager.enqueueFavorite(pointId, nowFavorite)
+            } else {
+                // Revert optimistic change on explicit server rejection
+                toggleFavorite(pointId)
+                return wasFavorite
+            }
         }
-        return !wasFavorite
+        return nowFavorite
     }
 
     private fun persistSet(next: Set<String>) {
@@ -274,17 +356,25 @@ interface RouteRepository {
 
 class LocalRouteRepository(
     private val storage: KeyValueStore,
-    private val apiService: ApiService? = null
+    private val apiService: ApiService? = null,
+    private val cacheStore: OfflineCacheStore? = null,
+    private val syncManager: OfflineSyncManager? = null
 ) : RouteRepository {
-    constructor(storage: KeyValueStorage, apiService: ApiService? = null) :
-        this(PlatformKeyValueStore(storage), apiService)
+    constructor(
+        storage: KeyValueStorage,
+        apiService: ApiService? = null,
+        cacheStore: OfflineCacheStore? = null,
+        syncManager: OfflineSyncManager? = null
+    ) : this(PlatformKeyValueStore(storage), apiService, cacheStore, syncManager)
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _basketPointIds = MutableStateFlow(readBasket())
     override val basketPointIds: StateFlow<List<String>> = _basketPointIds.asStateFlow()
 
-    private val _savedRoutes = MutableStateFlow(readSavedRoutes())
+    private val _savedRoutes = MutableStateFlow(
+        cacheStore?.getCachedSavedRoutes()?.takeIf { it.isNotEmpty() } ?: readSavedRoutes()
+    )
     override val savedRoutes: StateFlow<List<SavedRoute>> = _savedRoutes.asStateFlow()
 
     private val _activityStreakDays = MutableStateFlow(
@@ -329,12 +419,14 @@ class LocalRouteRepository(
         if (points.isEmpty()) return
         val dist = totalRouteDistanceMeters(points).roundToInt()
         val entry = SavedRoute(
-            id = "route_${_savedRoutes.value.size + 1}_${points.first().id}",
+            id = "route_${currentTimeMillis()}_${points.first().id}",
             title = title,
             pointIds = points.map { it.id },
             distanceMeters = dist,
+            createdAt = currentIsoUtcTimestamp(),
             completed = true
         )
+        cacheStore?.upsertSavedRoute(entry, isLocalOnly = true)
         persistSavedRoutes(listOf(entry) + _savedRoutes.value)
         val nextStreak = _activityStreakDays.value + 1
         _activityStreakDays.value = nextStreak
@@ -345,7 +437,12 @@ class LocalRouteRepository(
         val api = apiService ?: return
         val res = runCatching { api.getSavedRoutes() }.getOrNull()
         val list = res?.takeIf { it.success }?.data ?: return
-        persistSavedRoutes(list.map { it.toSavedRoute() })
+        if (cacheStore != null) {
+            cacheStore.replaceSyncedSavedRoutes(list)
+            persistSavedRoutes(cacheStore.getCachedSavedRoutes())
+        } else {
+            persistSavedRoutes(list.map { it.toSavedRoute() })
+        }
     }
 
     override suspend fun optimizeBasketRemote(
@@ -357,7 +454,7 @@ class LocalRouteRepository(
         if (selectedIds.size < 2) return null
 
         val api = apiService
-        if (api != null) {
+        if (api != null && (syncManager == null || syncManager.isOnline.value)) {
             val remote = runCatching {
                 api.optimizeRoute(
                     OptimizeRouteRequest(
@@ -411,40 +508,81 @@ class LocalRouteRepository(
     ): SavedRoute? {
         if (points.isEmpty()) return null
         val dist = totalDistanceMeters ?: totalRouteDistanceMeters(points)
+        val poiIds = points.map { it.id }
         val api = apiService
-        if (api != null) {
-            val created = runCatching {
-                api.createSavedRoute(
+
+        if (api != null && (syncManager == null || syncManager.isOnline.value)) {
+            try {
+                val created = api.createSavedRoute(
                     CreateSavedRouteRequest(
                         title = title,
-                        poiIds = points.map { it.id },
+                        poiIds = poiIds,
                         totalDistanceMeters = dist,
                         algorithm = algorithm
                     )
-                )
-            }.getOrNull()?.takeIf { it.success }?.data
+                ).takeIf { it.success }?.data
 
-            if (created != null) {
-                val model = created.toSavedRoute()
-                val filtered = _savedRoutes.value.filterNot { it.id == model.id }
-                persistSavedRoutes(listOf(model) + filtered)
-                return model
+                if (created != null) {
+                    val model = created.toSavedRoute()
+                    cacheStore?.upsertSavedRoute(model, isLocalOnly = false)
+                    val filtered = _savedRoutes.value.filterNot { it.id == model.id }
+                    persistSavedRoutes(listOf(model) + filtered)
+                    return model
+                }
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                if (!isNetworkOrTransientError(e)) {
+                    return null
+                }
             }
         }
+
         saveCompletedRoute(title, points)
-        return _savedRoutes.value.firstOrNull()
+        val localEntry = _savedRoutes.value.firstOrNull()
+        if (localEntry != null && syncManager != null && api != null) {
+            syncManager.enqueueSaveRoute(
+                localRouteId = localEntry.id,
+                title = title,
+                poiIds = poiIds,
+                totalDistanceMeters = dist,
+                algorithm = algorithm
+            )
+        }
+        return localEntry
     }
 
     override suspend fun deleteSavedRouteRemote(routeId: String): Boolean {
         val before = _savedRoutes.value
         persistSavedRoutes(before.filterNot { it.id == routeId })
+        cacheStore?.deleteSavedRoute(routeId)
+
         val api = apiService ?: return true
-        val ok = runCatching { api.deleteSavedRoute(routeId).success }.getOrDefault(false)
-        if (!ok && !routeId.startsWith("route_")) {
-            persistSavedRoutes(before)
-            return false
+        if (routeId.startsWith("route_")) {
+            syncManager?.enqueueDeleteRoute(routeId)
+            return true
         }
-        return true
+        if (syncManager != null && !syncManager.isOnline.value) {
+            syncManager.enqueueDeleteRoute(routeId)
+            return true
+        }
+        return try {
+            val ok = api.deleteSavedRoute(routeId).success
+            if (!ok) {
+                persistSavedRoutes(before)
+                false
+            } else {
+                true
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                syncManager.enqueueDeleteRoute(routeId)
+                true
+            } else {
+                persistSavedRoutes(before)
+                false
+            }
+        }
     }
 
     private fun SavedRouteDto.toSavedRoute() = SavedRoute(
@@ -497,7 +635,9 @@ data class ScoredPoi(
 )
 
 class DiscoveryRepository(
-    private val apiService: ApiService? = null
+    private val apiService: ApiService? = null,
+    private val cacheStore: OfflineCacheStore? = null,
+    private val syncManager: OfflineSyncManager? = null
 ) {
 
     suspend fun fetchFeedFromServer(
@@ -505,21 +645,43 @@ class DiscoveryRepository(
         tagFilter: String? = null,
         limit: Int = 40
     ): FeedResponse? {
-        val api = apiService ?: return null
-        return runCatching {
-            api.getFeed(
+        val cacheKey = tagFilter?.takeIf { it.isNotBlank() } ?: DEFAULT_FEED_CACHE_KEY
+        val api = apiService ?: return cacheStore?.getCachedFeed(cacheKey)
+
+        return try {
+            val res = api.getFeed(
                 latitude = location?.latitude,
                 longitude = location?.longitude,
                 tag = tagFilter,
                 excludeVisited = false,
                 limit = limit
             )
-        }.getOrNull()?.takeIf { it.success }?.data
+            if (res.success && res.data != null) {
+                cacheStore?.upsertFeedCache(cacheKey, res.data)
+                res.data
+            } else {
+                cacheStore?.getCachedFeed(cacheKey)
+            }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            cacheStore?.getCachedFeed(cacheKey)
+        }
     }
 
     suspend fun recordPoiView(pointId: String) {
         val api = apiService ?: return
-        runCatching { api.recordPoiView(pointId) }
+        if (syncManager != null && !syncManager.isOnline.value) {
+            syncManager.enqueuePoiView(pointId)
+            return
+        }
+        try {
+            api.recordPoiView(pointId)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                syncManager.enqueuePoiView(pointId)
+            }
+        }
     }
 
     fun rankRecommendations(
@@ -551,4 +713,8 @@ class DiscoveryRepository(
 
     fun curatedCollections(quests: List<Quest>): List<Quest> =
         quests.sortedByDescending { it.totalPoints }
+
+    companion object {
+        private const val DEFAULT_FEED_CACHE_KEY = "__default__"
+    }
 }

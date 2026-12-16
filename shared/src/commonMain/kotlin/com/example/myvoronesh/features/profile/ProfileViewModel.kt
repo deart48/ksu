@@ -7,11 +7,13 @@ import com.example.myvoronesh.core.resources.StringProvider
 import com.example.myvoronesh.core.ui.theme.ThemeManager
 import com.example.myvoronesh.core.utils.normalizeBirthDateFromApi
 import com.example.myvoronesh.core.utils.normalizeBirthDateToApi
+import com.example.myvoronesh.data.local.OfflineCacheStore
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.LogoutRequest
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.TokenManager
 import com.example.myvoronesh.data.remote.UpdateProfileRequest
+import com.example.myvoronesh.data.remote.UserDto
 import com.example.myvoronesh.features.profile.models.Profile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,10 +42,15 @@ class ProfileViewModel(
     private val apiService: ApiService,
     private val tokenManager: TokenManager,
     private val themeManager: ThemeManager,
-    private val stringProvider: StringProvider
+    private val stringProvider: StringProvider,
+    private val cacheStore: OfflineCacheStore? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ProfileUiState())
+    private val _uiState = MutableStateFlow(
+        ProfileUiState(
+            profile = cacheStore?.getCachedUserProfile()?.toProfile() ?: Profile()
+        )
+    )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     val isDarkTheme: Boolean
@@ -59,33 +66,40 @@ class ProfileViewModel(
 
     fun loadProfile() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isLoading = true,
-                error = null
-            )
+            val cached = cacheStore?.getCachedUserProfile()?.toProfile()
+            if (cached != null) {
+                _uiState.value = _uiState.value.copy(
+                    profile = cached,
+                    isLoading = false,
+                    error = null
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = true,
+                    error = null
+                )
+            }
 
             try {
                 val user = apiService.getProfile()
+                cacheStore?.upsertUserProfile(user)
 
                 _uiState.value = _uiState.value.copy(
-                    profile = Profile(
-                        name = user.name,
-                        birthDate = normalizeBirthDateFromApi(user.birthDate ?: ""),
-                        email = user.email ?: "",
-                        avatarUrl = user.avatarUrl,
-                        avatarFullUrl = MediaUrlResolver.resolve(user.avatarFullUrl, user.avatarUrl),
-                        streakDays = user.streakDays,
-                        longestStreakDays = user.longestStreakDays
-                    ),
-                    isLoading = false
+                    profile = user.toProfile(),
+                    isLoading = false,
+                    error = null
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = stringProvider.getString(
-                        Res.string.profile_error_load,
-                        e.message ?: stringProvider.getString(Res.string.common_unknown_error)
-                    )
+                    error = if (cached != null) {
+                        null
+                    } else {
+                        stringProvider.getString(
+                            Res.string.profile_error_load,
+                            e.message ?: stringProvider.getString(Res.string.common_unknown_error)
+                        )
+                    }
                 )
             }
         }
@@ -167,6 +181,7 @@ class ProfileViewModel(
 
                 tokenManager.userName = updatedUser.name
                 tokenManager.userEmail = updatedUser.email
+                cacheStore?.upsertUserProfile(updatedUser)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
@@ -200,8 +215,19 @@ class ProfileViewModel(
             runCatching {
                 apiService.logout(LogoutRequest(refreshToken = refreshToken))
             }
+            cacheStore?.clearUserData()
             tokenManager.clear()
             onLogout()
         }
     }
+
+    private fun UserDto.toProfile(): Profile = Profile(
+        name = name,
+        birthDate = normalizeBirthDateFromApi(birthDate ?: ""),
+        email = email ?: "",
+        avatarUrl = avatarUrl,
+        avatarFullUrl = MediaUrlResolver.resolve(avatarFullUrl, avatarUrl),
+        streakDays = streakDays,
+        longestStreakDays = longestStreakDays
+    )
 }

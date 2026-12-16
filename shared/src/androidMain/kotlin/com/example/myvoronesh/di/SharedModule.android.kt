@@ -1,9 +1,14 @@
 package com.example.myvoronesh.di
 
 import com.example.myvoronesh.core.platform.AudioGuidePlayer
+import com.example.myvoronesh.core.platform.CoilMediaPrefetcher
+import com.example.myvoronesh.core.platform.ConnectivityObserver
+import com.example.myvoronesh.core.platform.DatabaseDriverFactory
 import com.example.myvoronesh.core.platform.KeyValueStorage
 import com.example.myvoronesh.core.platform.LocationProvider
+import com.example.myvoronesh.core.platform.MediaPrefetcher
 import com.example.myvoronesh.core.platform.PlatformBuildConfig
+import com.example.myvoronesh.core.platform.PlatformConnectivityObserver
 import com.example.myvoronesh.core.platform.PlatformLocationProvider
 import com.example.myvoronesh.core.platform.SecureStorage
 import org.koin.android.ext.koin.androidContext
@@ -16,4 +21,8 @@ actual fun platformModule(): Module = module {
     single { KeyValueStorage(androidContext()) }
     single<LocationProvider> { PlatformLocationProvider(androidContext()) }
     single { AudioGuidePlayer(androidContext()) }
+    single { DatabaseDriverFactory(androidContext()) }
+    single<ConnectivityObserver> { PlatformConnectivityObserver(androidContext()) }
+    single { buildSharedImageLoader(androidContext(), get()) }
+    single<MediaPrefetcher> { CoilMediaPrefetcher(androidContext(), get()) }
 }

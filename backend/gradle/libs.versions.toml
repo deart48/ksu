@@ -9,6 +9,7 @@ postgresql = "42.7.4"
 postgis = "2024.1.0"
 jbcrypt = "0.4"
 h2 = "2.3.232"
+awsSdk = "2.31.1"
 
 [libraries]
 # Ktor Server (unified 3.3.2)
@@ -39,6 +40,10 @@ flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", versio
 # Security & Logging
 jbcrypt = { module = "org.mindrot:jbcrypt", version.ref = "jbcrypt" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+
+# S3-compatible Object Storage (MinIO / AWS S3)
+aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awsSdk" }
+aws-url-connection-client = { module = "software.amazon.awssdk:url-connection-client", version.ref = "awsSdk" }
 
 # Testing
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host-jvm", version.ref = "ktor" }

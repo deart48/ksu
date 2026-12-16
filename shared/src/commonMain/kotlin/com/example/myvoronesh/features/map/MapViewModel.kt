@@ -27,7 +27,8 @@ data class GeoCheckInFeedback(
     val effectiveRadiusMeters: Double? = null,
     val speedFromPreviousMps: Double? = null,
     val accuracyMeters: Double? = null,
-    val serverMessage: String? = null
+    val serverMessage: String? = null,
+    val queuedOffline: Boolean = false
 )
 
 data class MapUiState(
@@ -160,7 +161,8 @@ class MapViewModel(
                             effectiveRadiusMeters = response.effectiveRadiusMeters,
                             speedFromPreviousMps = response.speedFromPreviousMps,
                             accuracyMeters = liveLoc?.accuracyMeters,
-                            serverMessage = null
+                            serverMessage = null,
+                            queuedOffline = response.plausibilityStatus == "OFFLINE_QUEUED"
                         )
                     )
                 }

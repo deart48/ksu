@@ -162,6 +162,35 @@ class FlywayMigrationTest {
                     queryInt("SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'poi' AND indexname = 'idx_poi_location_gist'")
                 )
             }
+
+            // Verify AdminRepository PostGIS location INSERT + UPDATE against real PostgreSQL + PostGIS
+            DataBase.connectDataSource(ds)
+            val createdPoi = repository.AdminRepository.createPoi(
+                dto.AdminUpsertPoiRequest(
+                    title = "PostGIS Test Point",
+                    description = "Verifies geography(Point, 4326) insert and update",
+                    latitude = 51.6659,
+                    longitude = 39.2021,
+                    visitDurationMin = 25,
+                    pointsReward = 15,
+                    tagIds = listOf("parks")
+                )
+            )
+            assertEquals(25, createdPoi.visitDurationMin)
+            val updatedPoi = repository.AdminRepository.updatePoi(
+                createdPoi.id,
+                dto.AdminUpsertPoiRequest(
+                    title = "PostGIS Test Point Updated",
+                    description = "Updated geography(Point, 4326)",
+                    latitude = 51.6700,
+                    longitude = 39.2050,
+                    visitDurationMin = 40,
+                    pointsReward = 20,
+                    tagIds = listOf("parks")
+                )
+            )
+            assertEquals(40, updatedPoi.visitDurationMin)
+            repository.AdminRepository.deletePoi(createdPoi.id, soft = false)
         } finally {
             ds.close()
         }

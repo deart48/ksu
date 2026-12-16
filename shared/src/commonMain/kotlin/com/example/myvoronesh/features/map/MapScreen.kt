@@ -92,6 +92,7 @@ import com.example.myvoronesh.core.ui.components.TonedImage
 import com.example.myvoronesh.core.ui.components.TonedRemoteImage
 import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
 import com.example.myvoronesh.core.ui.theme.QuestPalette
+import com.example.myvoronesh.data.local.DiscoveryRepository
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.PhotoDto
@@ -505,6 +506,7 @@ private fun PointBottomSheetContent(
     onOpenFullDetail: () -> Unit,
     onPhotoChanged: () -> Unit,
     apiService: ApiService = koinInject(),
+    discoveryRepository: DiscoveryRepository = koinInject(),
     audioPlayer: AudioGuidePlayer = koinInject()
 ) {
     val tokens = MyVoroneshTheme.colors
@@ -521,7 +523,7 @@ private fun PointBottomSheetContent(
     var photoToDelete by remember { mutableStateOf<PhotoDto?>(null) }
 
     LaunchedEffect(point.id) {
-        runCatching { apiService.recordPoiView(point.id) }
+        runCatching { discoveryRepository.recordPoiView(point.id) }
         runCatching { apiService.getPointPhotos(point.id) }
             .onSuccess { res ->
                 if (res.success && res.data != null) {

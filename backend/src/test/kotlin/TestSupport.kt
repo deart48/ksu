@@ -78,6 +78,12 @@ object TestSupport {
         AppConfig.jwtAudience = TEST_JWT_AUDIENCE
         AppConfig.jwtAccessTtlMinutes = 15L
         AppConfig.jwtRefreshTtlDays = 30L
+        AppConfig.storageBackend = "local"
+        AppConfig.s3Endpoint = null
+        AppConfig.s3AccessKey = null
+        AppConfig.s3SecretKey = null
+        AppConfig.corsAllowedOrigins = emptyList()
+        storage.ObjectStorageProvider.resetToLocal()
         return uploadDir
     }
 

@@ -10,8 +10,11 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.javatime.CurrentDateTime
 import org.jetbrains.exposed.sql.javatime.datetime
 import org.jetbrains.exposed.sql.transactions.transaction
+import storage.ObjectStorageProvider
 import java.awt.Image
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.time.LocalDateTime
@@ -51,7 +54,6 @@ object PhotoRepository {
     private const val RELATIVE_PHOTO_DIR = "photos"
     private const val RELATIVE_THUMB_DIR = "photos/thumbs"
     private const val THUMB_MAX_DIMENSION = 320
-    private val uploadRoot get() = File(AppConfig.uploadDir)
 
     fun uploadPhoto(
         userId: String,
@@ -66,6 +68,7 @@ object PhotoRepository {
         Validation.requirePointId(pointId, "pointId")
         val extension = Validation.validateImageExtension(fileName)
         Validation.validateImageContentType(contentType)
+        val mimeType = Validation.resolveImageMimeType(extension, contentType)
 
         val poiExists = transaction {
             Pois.select(Pois.id).where { Pois.id eq pointId }.any()
@@ -74,19 +77,46 @@ object PhotoRepository {
             throw ResourceNotFoundException("Point '$pointId' not found")
         }
 
+        val storage = ObjectStorageProvider.get()
         val photoId = UUID.randomUUID().toString()
         val relativePath = "$RELATIVE_PHOTO_DIR/$userId/$photoId.$extension"
-        val savedFile = Validation.streamImageToFile(
+        val thumbExt = if (extension == "png") "png" else "jpg"
+        val thumbMimeType = if (thumbExt == "png") "image/png" else "image/jpeg"
+        val relativeThumbPath = "$RELATIVE_THUMB_DIR/$userId/$photoId.$thumbExt"
+
+        val stagedFile = Validation.streamImageToTempFile(
             inputStream = inputStream,
-            baseDir = uploadRoot,
-            relativeTargetPath = relativePath,
             maxBytes = AppConfig.maxPhotoSizeBytes
         )
 
-        val thumbExt = if (extension == "png") "png" else "jpg"
-        val relativeThumbPath = "$RELATIVE_THUMB_DIR/$userId/$photoId.$thumbExt"
-        val generatedThumb = generateThumbnailSafely(savedFile, relativeThumbPath, thumbExt)
-        val storedThumbPath = if (generatedThumb != null) relativeThumbPath else null
+        var storedThumbPath: String? = null
+        try {
+            stagedFile.inputStream().use { fileStream ->
+                storage.putObject(
+                    key = relativePath,
+                    inputStream = fileStream,
+                    sizeBytes = stagedFile.length(),
+                    contentType = mimeType
+                )
+            }
+
+            val thumbBytes = generateThumbnailBytesSafely(stagedFile, thumbExt)
+            if (thumbBytes != null) {
+                storage.putObject(
+                    key = relativeThumbPath,
+                    inputStream = ByteArrayInputStream(thumbBytes),
+                    sizeBytes = thumbBytes.size.toLong(),
+                    contentType = thumbMimeType
+                )
+                storedThumbPath = relativeThumbPath
+            }
+        } catch (ex: Throwable) {
+            runCatching { storage.deleteObject(relativePath) }
+            runCatching { storage.deleteObject(relativeThumbPath) }
+            throw ex
+        } finally {
+            stagedFile.delete()
+        }
 
         try {
             transaction {
@@ -104,8 +134,10 @@ object PhotoRepository {
                 AchievementRepository.evaluateAndGetInTx(userId, now)
             }
         } catch (ex: Throwable) {
-            savedFile.delete()
-            generatedThumb?.delete()
+            runCatching { storage.deleteObject(relativePath) }
+            if (storedThumbPath != null) {
+                runCatching { storage.deleteObject(storedThumbPath) }
+            }
             throw ex
         }
 
@@ -364,13 +396,9 @@ object PhotoRepository {
             path to thumb
         } ?: return false
 
+        val storage = ObjectStorageProvider.get()
         listOfNotNull(paths.first, paths.second).forEach { relPath ->
-            runCatching {
-                val file = Validation.resolveSafePath(uploadRoot, relPath)
-                if (file.exists() && file.isFile) {
-                    file.delete()
-                }
-            }
+            runCatching { storage.deleteObject(relPath) }
         }
         return true
     }
@@ -414,11 +442,10 @@ object PhotoRepository {
             .toSet()
     }
 
-    private fun generateThumbnailSafely(
+    private fun generateThumbnailBytesSafely(
         sourceFile: File,
-        relativeThumbPath: String,
         format: String
-    ): File? = runCatching {
+    ): ByteArray? = runCatching {
         val original = ImageIO.read(sourceFile) ?: return null
         val srcW = original.width.coerceAtLeast(1)
         val srcH = original.height.coerceAtLeast(1)
@@ -440,13 +467,11 @@ object PhotoRepository {
             g2d.dispose()
         }
 
-        val targetFile = Validation.resolveSafePath(uploadRoot, relativeThumbPath)
-        targetFile.parentFile?.mkdirs()
-        if (!ImageIO.write(thumb, format, targetFile)) {
-            targetFile.delete()
+        val out = ByteArrayOutputStream()
+        if (!ImageIO.write(thumb, format, out)) {
             return null
         }
-        targetFile
+        out.toByteArray()
     }.getOrNull()
 
     private data class PhotoWithLocation(

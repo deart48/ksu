@@ -122,6 +122,7 @@ import myvoronesh.shared.generated.resources.feed_strategy_hybrid
 import myvoronesh.shared.generated.resources.feed_title
 import myvoronesh.shared.generated.resources.geo_checkin_accuracy
 import myvoronesh.shared.generated.resources.geo_checkin_manual
+import myvoronesh.shared.generated.resources.geo_checkin_offline_queued
 import myvoronesh.shared.generated.resources.geo_checkin_rejected_distance
 import myvoronesh.shared.generated.resources.geo_checkin_rejected_teleport
 import myvoronesh.shared.generated.resources.geo_checkin_rejected_title
@@ -1842,6 +1843,9 @@ fun GeoCheckInFeedbackBanner(feedback: GeoCheckInFeedback) {
         }
         isRejected -> {
             feedback.serverMessage ?: stringResource(Res.string.geo_checkin_rejected_title)
+        }
+        feedback.queuedOffline -> {
+            stringResource(Res.string.geo_checkin_offline_queued)
         }
         feedback.geoVerified -> {
             stringResource(

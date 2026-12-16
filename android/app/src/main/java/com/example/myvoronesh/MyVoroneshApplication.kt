@@ -6,15 +6,13 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.example.myvoronesh.core.platform.AndroidBuildConfigHolder
 import com.example.myvoronesh.core.platform.AndroidMapKitController
-import com.example.myvoronesh.data.remote.ApiClient
-import com.example.myvoronesh.di.buildSharedImageLoader
 import com.example.myvoronesh.di.initKoin
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 
 class MyVoroneshApplication : Application(), SingletonImageLoader.Factory {
 
-    private val apiClient: ApiClient by inject()
+    private val imageLoader: ImageLoader by inject()
 
     override fun onCreate() {
         super.onCreate()
@@ -29,6 +27,5 @@ class MyVoroneshApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader =
-        buildSharedImageLoader(context, apiClient)
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
 }

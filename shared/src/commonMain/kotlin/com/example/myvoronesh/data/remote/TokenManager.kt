@@ -1,9 +1,9 @@
 package com.example.myvoronesh.data.remote
 
-import com.example.myvoronesh.core.platform.SecureStorage
+import com.example.myvoronesh.core.platform.TokenStore
 import com.example.myvoronesh.core.platform.currentTimeMillis
 
-class TokenManager(private val storage: SecureStorage) {
+class TokenManager(private val storage: TokenStore) {
 
     companion object {
         private const val KEY_ACCESS_TOKEN = "auth_access_token"

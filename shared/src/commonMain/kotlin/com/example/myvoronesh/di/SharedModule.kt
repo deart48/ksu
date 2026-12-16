@@ -3,9 +3,12 @@ package com.example.myvoronesh.di
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.example.myvoronesh.core.platform.AppEnvironment
+import com.example.myvoronesh.core.platform.DatabaseDriverFactory
 import com.example.myvoronesh.core.platform.PlatformBuildConfig
+import com.example.myvoronesh.core.platform.buildPlatformDiskCache
 import com.example.myvoronesh.core.resources.ComposeStringProvider
 import com.example.myvoronesh.core.resources.StringProvider
 import com.example.myvoronesh.core.ui.theme.ThemeManager
@@ -16,6 +19,8 @@ import com.example.myvoronesh.data.local.KeyValueStore
 import com.example.myvoronesh.data.local.LocalFavoritesRepository
 import com.example.myvoronesh.data.local.LocalInterestsRepository
 import com.example.myvoronesh.data.local.LocalRouteRepository
+import com.example.myvoronesh.data.local.OfflineCacheStore
+import com.example.myvoronesh.data.local.OfflineSyncManager
 import com.example.myvoronesh.data.local.PlatformKeyValueStore
 import com.example.myvoronesh.data.local.RouteRepository
 import com.example.myvoronesh.data.remote.ApiClient
@@ -67,16 +72,53 @@ val sharedModule = module {
     }
     single<ApiService> { get<ApiClient>().apiService }
 
-    single { MapRepository(apiService = get()) }
-    single { QuestsRepository(apiService = get()) }
-    single { GoalsRepository(apiService = get(), stringProvider = get()) }
+    single { OfflineCacheStore(driver = get<DatabaseDriverFactory>().createDriver()) }
+    single {
+        OfflineSyncManager(
+            apiService = get(),
+            cacheStore = get(),
+            connectivityObserver = get()
+        )
+    }
+
+    single { MapRepository(apiService = get(), cacheStore = get(), syncManager = get()) }
+    single {
+        QuestsRepository(
+            apiService = get(),
+            cacheStore = get(),
+            syncManager = get(),
+            mediaPrefetcher = get()
+        )
+    }
+    single { GoalsRepository(apiService = get(), stringProvider = get(), cacheStore = get()) }
     single { PhotoRepository(apiService = get(), stringProvider = get()) }
 
     single<KeyValueStore> { PlatformKeyValueStore(storage = get()) }
-    single<InterestsRepository> { LocalInterestsRepository(storage = get<KeyValueStore>(), apiService = get()) }
-    single<FavoritesRepository> { LocalFavoritesRepository(storage = get<KeyValueStore>(), apiService = get()) }
-    single<RouteRepository> { LocalRouteRepository(storage = get<KeyValueStore>(), apiService = get()) }
-    single { DiscoveryRepository(apiService = get()) }
+    single<InterestsRepository> {
+        LocalInterestsRepository(
+            storage = get<KeyValueStore>(),
+            apiService = get(),
+            cacheStore = get(),
+            syncManager = get()
+        )
+    }
+    single<FavoritesRepository> {
+        LocalFavoritesRepository(
+            storage = get<KeyValueStore>(),
+            apiService = get(),
+            cacheStore = get(),
+            syncManager = get()
+        )
+    }
+    single<RouteRepository> {
+        LocalRouteRepository(
+            storage = get<KeyValueStore>(),
+            apiService = get(),
+            cacheStore = get(),
+            syncManager = get()
+        )
+    }
+    single { DiscoveryRepository(apiService = get(), cacheStore = get(), syncManager = get()) }
 
     viewModel { LoginViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
     viewModel { RegistrationViewModel(apiService = get(), tokenManager = get(), stringProvider = get()) }
@@ -89,7 +131,8 @@ val sharedModule = module {
             apiService = get(),
             tokenManager = get(),
             themeManager = get(),
-            stringProvider = get()
+            stringProvider = get(),
+            cacheStore = get()
         )
     }
     viewModel { PhotoAlbumViewModel(repository = get(), stringProvider = get()) }
@@ -112,6 +155,9 @@ fun buildSharedImageLoader(
     .components {
         add(KtorNetworkFetcherFactory(httpClient = { apiClient.httpClient }))
     }
+    .diskCache { buildPlatformDiskCache(context) }
+    .networkCachePolicy(CachePolicy.ENABLED)
+    .diskCachePolicy(CachePolicy.ENABLED)
     .crossfade(true)
     .build()
 
