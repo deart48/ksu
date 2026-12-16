@@ -1,6 +1,9 @@
 package com.example.myvoronesh.features.map
 
 import com.example.myvoronesh.core.platform.GeoPoint
+import com.example.myvoronesh.core.utils.currentIsoUtcTimestamp
+import com.example.myvoronesh.data.local.OfflineCacheStore
+import com.example.myvoronesh.data.local.OfflineSyncManager
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.PointDto
@@ -8,35 +11,54 @@ import com.example.myvoronesh.data.remote.PointRatingRequest
 import com.example.myvoronesh.data.remote.PointReviewsResponse
 import com.example.myvoronesh.data.remote.VisitToggleRequest
 import com.example.myvoronesh.data.remote.VisitToggleResponse
+import com.example.myvoronesh.data.remote.isNetworkOrTransientError
 import com.example.myvoronesh.features.map.models.QuestPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 class MapRepository(
-    private val apiService: ApiService
+    private val apiService: ApiService,
+    private val cacheStore: OfflineCacheStore? = null,
+    private val syncManager: OfflineSyncManager? = null
 ) {
 
     fun getQuestPoints(): Flow<List<QuestPoint>> = flow {
+        val cached = cacheStore?.getCachedPoints().orEmpty()
+        if (cached.isNotEmpty()) {
+            emit(cached)
+        }
+
         try {
             val pointsDto = apiService.getPoints()
-            emit(pointsDto.map { it.toQuestPoint() })
-        } catch (_: Exception) {
-            emit(getLocalPoints())
+            cacheStore?.upsertPois(pointsDto)
+            val refreshed = cacheStore?.getCachedPoints()?.takeIf { it.isNotEmpty() }
+                ?: pointsDto.map { it.toQuestPoint() }
+            emit(refreshed)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (cached.isEmpty()) {
+                emit(getLocalPoints())
+            }
         }
     }
 
     suspend fun getVisiblePoints(): List<QuestPoint> {
         return try {
-            apiService.getVisiblePoints().map { it.toQuestPoint() }
-        } catch (_: Exception) {
-            emptyList()
+            val remote = apiService.getVisiblePoints()
+            cacheStore?.upsertPois(remote)
+            remote.map { it.toQuestPoint() }
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            cacheStore?.getCachedVisiblePoints().orEmpty()
         }
     }
 
     suspend fun togglePointVisited(pointId: String): Boolean {
         return try {
             apiService.togglePointVisited(pointId).success
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
             false
         }
     }
@@ -46,16 +68,43 @@ class MapRepository(
         visited: Boolean,
         location: GeoPoint?
     ): Result<VisitToggleResponse> {
-        return try {
-            val request = VisitToggleRequest(
-                latitude = location?.latitude,
-                longitude = location?.longitude,
-                accuracyMeters = location?.accuracyMeters,
-                visited = visited
+        val recordedAt = currentIsoUtcTimestamp()
+        val request = VisitToggleRequest(
+            latitude = location?.latitude,
+            longitude = location?.longitude,
+            accuracyMeters = location?.accuracyMeters,
+            visited = visited,
+            clientRecordedAt = recordedAt
+        )
+
+        if (syncManager != null && !syncManager.isOnline.value) {
+            cacheStore?.setLocalPointVisited(pointId, visited = visited, visitedAt = recordedAt)
+            syncManager.enqueueCheckIn(
+                pointId = pointId,
+                visited = visited,
+                location = location,
+                clientRecordedAt = recordedAt
             )
+            return Result.success(
+                VisitToggleResponse(
+                    visited = visited,
+                    geoVerified = false,
+                    plausibilityStatus = "OFFLINE_QUEUED",
+                    recordedAt = recordedAt
+                )
+            )
+        }
+
+        return try {
             val response = apiService.togglePointVisitedWithGeo(pointId, request)
             val data = response.data ?: VisitToggleResponse(visited = visited)
             if (response.success && !data.anomalyDetected) {
+                cacheStore?.setLocalPointVisited(
+                    pointId = pointId,
+                    visited = data.visited,
+                    visitedAt = data.recordedAt ?: recordedAt,
+                    geoVerified = data.geoVerified
+                )
                 Result.success(data)
             } else {
                 Result.success(
@@ -65,8 +114,27 @@ class MapRepository(
                     )
                 )
             }
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                cacheStore?.setLocalPointVisited(pointId, visited = visited, visitedAt = recordedAt)
+                syncManager.enqueueCheckIn(
+                    pointId = pointId,
+                    visited = visited,
+                    location = location,
+                    clientRecordedAt = recordedAt
+                )
+                Result.success(
+                    VisitToggleResponse(
+                        visited = visited,
+                        geoVerified = false,
+                        plausibilityStatus = "OFFLINE_QUEUED",
+                        recordedAt = recordedAt
+                    )
+                )
+            } else {
+                Result.failure(e)
+            }
         }
     }
 
@@ -74,25 +142,46 @@ class MapRepository(
         return try {
             val res = apiService.getPointReviews(pointId)
             if (res.success && res.data != null) {
+                cacheStore?.upsertPointReviews(res.data)
                 Result.success(res.data)
             } else {
-                Result.failure(Exception(res.message ?: "Failed to load reviews"))
+                val cached = cacheStore?.getCachedPointReviews(pointId)
+                if (cached != null) Result.success(cached)
+                else Result.failure(Exception(res.message ?: "Failed to load reviews"))
             }
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            val cached = cacheStore?.getCachedPointReviews(pointId)
+            if (cached != null) Result.success(cached) else Result.failure(e)
         }
     }
 
     suspend fun ratePoint(pointId: String, rating: Int, notes: String?): Result<PointReviewsResponse> {
+        if (syncManager != null && !syncManager.isOnline.value) {
+            val optimistic = cacheStore?.recordLocalPointRating(pointId, rating, notes)
+                ?: PointReviewsResponse(pointId, rating.toDouble(), 1, emptyList())
+            syncManager.enqueueRatePoint(pointId, rating, notes)
+            return Result.success(optimistic)
+        }
+
         return try {
             val res = apiService.ratePoint(pointId, PointRatingRequest(rating = rating, notes = notes))
             if (res.success && res.data != null) {
+                cacheStore?.upsertPointReviews(res.data)
                 Result.success(res.data)
             } else {
                 Result.failure(Exception(res.message ?: "Failed to rate point"))
             }
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            if (syncManager != null && isNetworkOrTransientError(e)) {
+                val optimistic = cacheStore?.recordLocalPointRating(pointId, rating, notes)
+                    ?: PointReviewsResponse(pointId, rating.toDouble(), 1, emptyList())
+                syncManager.enqueueRatePoint(pointId, rating, notes)
+                Result.success(optimistic)
+            } else {
+                Result.failure(e)
+            }
         }
     }
 

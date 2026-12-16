@@ -38,17 +38,17 @@ import platform.Security.kSecValueData
 import platform.posix.memcpy
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-actual class SecureStorage {
+actual class SecureStorage : TokenStore {
 
     private val serviceName = "com.example.myvoronesh.auth"
 
-    actual fun getString(key: String, defaultValue: String?): String? {
+    actual override fun getString(key: String, defaultValue: String?): String? {
         val data = readData(key) ?: return defaultValue
         val nsString = NSString.create(data = data, encoding = NSUTF8StringEncoding)
         return nsString?.toString() ?: defaultValue
     }
 
-    actual fun putString(key: String, value: String?) {
+    actual override fun putString(key: String, value: String?) {
         if (value == null) {
             deleteItem(key)
             return
@@ -58,15 +58,15 @@ actual class SecureStorage {
         saveData(key, data)
     }
 
-    actual fun getLong(key: String, defaultValue: Long): Long {
+    actual override fun getLong(key: String, defaultValue: Long): Long {
         return getString(key, null)?.toLongOrNull() ?: defaultValue
     }
 
-    actual fun putLong(key: String, value: Long) {
+    actual override fun putLong(key: String, value: Long) {
         putString(key, value.toString())
     }
 
-    actual fun clear() {
+    actual override fun clear() {
         val query = CFDictionaryCreateMutable(null, 2, null, null) ?: return
         val serviceRef = CFBridgingRetain(serviceName)
         try {

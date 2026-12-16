@@ -1,17 +1,38 @@
 package com.example.myvoronesh
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -21,7 +42,10 @@ import com.example.myvoronesh.core.ui.components.DesignToastBanner
 import com.example.myvoronesh.core.ui.components.FloatingBottomNav
 import com.example.myvoronesh.core.ui.components.defaultNavTabItems
 import com.example.myvoronesh.core.ui.theme.MyVoroneshDesignTheme
+import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
 import com.example.myvoronesh.core.ui.theme.ThemeManager
+import com.example.myvoronesh.data.local.OfflineCacheStore
+import com.example.myvoronesh.data.local.OfflineSyncManager
 import com.example.myvoronesh.data.remote.SessionEventBus
 import com.example.myvoronesh.data.remote.TokenManager
 import com.example.myvoronesh.features.album.PhotoAlbumScreen
@@ -46,6 +70,7 @@ import com.example.myvoronesh.features.profile.ProfileViewModel
 import com.example.myvoronesh.features.quests.QuestDetailScreen
 import com.example.myvoronesh.features.quests.QuestsScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import myvoronesh.shared.generated.resources.Res
 import myvoronesh.shared.generated.resources.nav_gallery
@@ -53,6 +78,10 @@ import myvoronesh.shared.generated.resources.nav_goals
 import myvoronesh.shared.generated.resources.nav_map
 import myvoronesh.shared.generated.resources.nav_profile
 import myvoronesh.shared.generated.resources.nav_quests
+import myvoronesh.shared.generated.resources.offline_mode_badge
+import myvoronesh.shared.generated.resources.offline_mode_with_pending
+import myvoronesh.shared.generated.resources.offline_sync_pending
+import myvoronesh.shared.generated.resources.offline_sync_syncing
 import myvoronesh.shared.generated.resources.route_nav_completed_title
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -79,12 +108,18 @@ fun App() {
     val themeManager: ThemeManager = koinInject()
     val tokenManager: TokenManager = koinInject()
     val sessionEventBus: SessionEventBus = koinInject()
+    val offlineCacheStore: OfflineCacheStore = koinInject()
+    val offlineSyncManager: OfflineSyncManager = koinInject()
 
     val isDarkTheme = themeManager.isDarkTheme
     val navController = rememberNavController()
     val startDestination: AppRoute = remember {
         if (tokenManager.isLoggedIn) AppRoute.Main else AppRoute.Onboarding
     }
+    val scope = rememberCoroutineScope()
+    val isOnline by offlineSyncManager.isOnline.collectAsState()
+    val pendingSyncCount by offlineSyncManager.pendingCount.collectAsState()
+    val isSyncing by offlineSyncManager.isSyncing.collectAsState()
 
     var toastMessage by remember { mutableStateOf<String?>(null) }
 
@@ -97,6 +132,7 @@ fun App() {
 
     LaunchedEffect(Unit) {
         sessionEventBus.sessionExpired.collect {
+            offlineCacheStore.clearUserData()
             tokenManager.clear()
             navController.navigate(AppRoute.Onboarding) {
                 popUpTo(0) { inclusive = true }
@@ -272,12 +308,90 @@ fun App() {
                 }
             }
 
+            OfflineStatusPill(
+                isOnline = isOnline,
+                pendingCount = pendingSyncCount,
+                isSyncing = isSyncing,
+                onRetrySync = {
+                    scope.launch {
+                        offlineSyncManager.flushPendingActions()
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 4.dp)
+            )
+
             DesignToastBanner(
                 message = toastMessage,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .navigationBarsPadding()
             )
+        }
+    }
+}
+
+@Composable
+private fun OfflineStatusPill(
+    isOnline: Boolean,
+    pendingCount: Int,
+    isSyncing: Boolean,
+    onRetrySync: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val visible = !isOnline || pendingCount > 0 || isSyncing
+    val tokens = MyVoroneshTheme.colors
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        val accent = if (!isOnline) tokens.muted else tokens.yellow
+        val label = when {
+            isSyncing -> stringResource(Res.string.offline_sync_syncing)
+            !isOnline && pendingCount > 0 -> stringResource(Res.string.offline_mode_with_pending, pendingCount)
+            !isOnline -> stringResource(Res.string.offline_mode_badge)
+            else -> stringResource(Res.string.offline_sync_pending, pendingCount)
+        }
+
+        Surface(
+            onClick = { if (isOnline && !isSyncing && pendingCount > 0) onRetrySync() },
+            enabled = isOnline && !isSyncing && pendingCount > 0,
+            shape = CircleShape,
+            color = tokens.nav.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.8.dp,
+                        color = tokens.yellow
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (!isOnline) Icons.Rounded.CloudOff else Icons.Rounded.Sync,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.text,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.File
 
-actual class SecureStorage(context: Context) {
+actual class SecureStorage(context: Context) : TokenStore {
 
     private val prefs: SharedPreferences = createEncryptedPrefs(context.applicationContext)
 
@@ -37,21 +37,21 @@ actual class SecureStorage(context: Context) {
         }
     }
 
-    actual fun getString(key: String, defaultValue: String?): String? =
+    actual override fun getString(key: String, defaultValue: String?): String? =
         prefs.getString(key, defaultValue)
 
-    actual fun putString(key: String, value: String?) {
+    actual override fun putString(key: String, value: String?) {
         prefs.edit().putString(key, value).apply()
     }
 
-    actual fun getLong(key: String, defaultValue: Long): Long =
+    actual override fun getLong(key: String, defaultValue: Long): Long =
         prefs.getLong(key, defaultValue)
 
-    actual fun putLong(key: String, value: Long) {
+    actual override fun putLong(key: String, value: Long) {
         prefs.edit().putLong(key, value).apply()
     }
 
-    actual fun clear() {
+    actual override fun clear() {
         prefs.edit().clear().apply()
     }
 

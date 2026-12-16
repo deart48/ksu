@@ -296,4 +296,20 @@
     <string name="forgot_password_reset_cta">Обновить пароль</string>
     <string name="forgot_password_reset_success">Пароль обновлён! Теперь можно войти.</string>
     <string name="forgot_password_token_required">Введите токен сброса</string>
+
+    <!-- Phase 5: Offline cache, sync & quest prefetch -->
+    <string name="offline_mode_badge">Офлайн-режим</string>
+    <string name="offline_sync_pending">Ожидает отправки: %1$d</string>
+    <string name="offline_mode_with_pending">Офлайн-режим · %1$d в очереди</string>
+    <string name="offline_sync_syncing">Синхронизация…</string>
+    <string name="offline_sync_retry">Синхронизировать</string>
+    <string name="offline_sync_status_title">Офлайн и синхронизация</string>
+    <string name="offline_sync_all_synced">Все данные синхронизированы</string>
+    <string name="geo_checkin_offline_queued">Сохранено офлайн — отправим при появлении сети</string>
+    <string name="quest_offline_download">Скачать квест офлайн</string>
+    <string name="quest_offline_downloading">Загрузка для офлайна…</string>
+    <string name="quest_offline_downloaded">Доступно офлайн</string>
+    <string name="quest_offline_downloaded_badge">Офлайн</string>
+    <string name="quest_offline_saved_summary">Сохранено офлайн: %1$d мест, %2$d фото</string>
+    <string name="quest_offline_download_failed">Не удалось скачать полностью: %1$s</string>
 </resources>

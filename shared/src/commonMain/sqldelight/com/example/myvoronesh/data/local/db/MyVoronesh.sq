@@ -1,0 +1,404 @@
+-- Offline catalog & user state schema for MyVORONESH (KMP SQLDelight)
+
+CREATE TABLE poi (
+    id TEXT NOT NULL PRIMARY KEY,
+    primary_quest_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    short_description TEXT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    address TEXT,
+    image_url TEXT,
+    image_full_url TEXT,
+    audio_url TEXT,
+    visit_duration_min INTEGER NOT NULL DEFAULT 30,
+    points_reward INTEGER NOT NULL DEFAULT 10,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    quest_title TEXT,
+    quest_color TEXT,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    average_rating REAL,
+    ratings_count INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_poi_quest ON poi(primary_quest_id);
+
+CREATE TABLE collections (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT,
+    image_url TEXT,
+    icon_url TEXT,
+    color TEXT NOT NULL DEFAULT '#FFD54F',
+    difficulty TEXT NOT NULL DEFAULT 'medium',
+    estimated_time_minutes INTEGER NOT NULL DEFAULT 60,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    is_selected INTEGER NOT NULL DEFAULT 0,
+    is_enabled INTEGER NOT NULL DEFAULT 0,
+    total_points INTEGER NOT NULL DEFAULT 0,
+    completed_points INTEGER NOT NULL DEFAULT 0,
+    offline_downloaded INTEGER NOT NULL DEFAULT 0,
+    offline_downloaded_at_ms INTEGER,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE collection_poi (
+    collection_id TEXT NOT NULL,
+    poi_id TEXT NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (collection_id, poi_id)
+);
+
+CREATE INDEX idx_collection_poi_collection ON collection_poi(collection_id, order_index);
+
+CREATE TABLE tags (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    category TEXT,
+    poi_count INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE poi_reviews (
+    point_id TEXT NOT NULL PRIMARY KEY,
+    average_rating REAL,
+    ratings_count INTEGER NOT NULL DEFAULT 0,
+    reviews_json TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE user_profile (
+    id TEXT NOT NULL PRIMARY KEY,
+    login TEXT NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'USER',
+    email TEXT,
+    birth_date TEXT,
+    avatar_url TEXT,
+    avatar_full_url TEXT,
+    streak_days INTEGER NOT NULL DEFAULT 1,
+    longest_streak_days INTEGER NOT NULL DEFAULT 1,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE user_interests (
+    tag_id TEXT NOT NULL PRIMARY KEY,
+    weight REAL NOT NULL DEFAULT 1.0,
+    onboarding_completed INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE user_meta (
+    meta_key TEXT NOT NULL PRIMARY KEY,
+    meta_value TEXT NOT NULL
+);
+
+CREATE TABLE favorites (
+    point_id TEXT NOT NULL PRIMARY KEY,
+    created_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE user_point_progress (
+    point_id TEXT NOT NULL PRIMARY KEY,
+    visited INTEGER NOT NULL DEFAULT 0,
+    visited_at TEXT,
+    geo_verified INTEGER NOT NULL DEFAULT 0,
+    rating INTEGER,
+    notes TEXT,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE achievements (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT,
+    icon_url TEXT,
+    icon_full_url TEXT,
+    points_reward INTEGER NOT NULL DEFAULT 0,
+    unlocked INTEGER NOT NULL DEFAULT 0,
+    earned_at TEXT,
+    current INTEGER NOT NULL DEFAULT 0,
+    target INTEGER NOT NULL DEFAULT 1,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE stats_cache (
+    cache_key TEXT NOT NULL PRIMARY KEY,
+    stats_json TEXT NOT NULL,
+    leaderboard_json TEXT,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE saved_routes (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    poi_ids_json TEXT NOT NULL,
+    total_distance_meters REAL NOT NULL DEFAULT 0.0,
+    algorithm TEXT NOT NULL DEFAULT '2-opt',
+    created_at TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 1,
+    is_local_only INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE feed_cache (
+    cache_key TEXT NOT NULL PRIMARY KEY,
+    strategy TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE TABLE pending_actions (
+    id TEXT NOT NULL PRIMARY KEY,
+    action_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    client_recorded_at TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    last_error TEXT
+);
+
+CREATE INDEX idx_pending_actions_created ON pending_actions(created_at_ms ASC);
+CREATE INDEX idx_pending_actions_type_target ON pending_actions(action_type, target_id);
+
+-- POI Queries
+upsertPoi:
+INSERT OR REPLACE INTO poi (
+    id, primary_quest_id, title, description, short_description,
+    latitude, longitude, address, image_url, image_full_url, audio_url,
+    visit_duration_min, points_reward, order_index, quest_title, quest_color,
+    tags_json, average_rating, ratings_count, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllPois:
+SELECT * FROM poi ORDER BY order_index ASC, title ASC;
+
+selectPoisByQuestId:
+SELECT * FROM poi WHERE primary_quest_id = ? ORDER BY order_index ASC, title ASC;
+
+selectPoiById:
+SELECT * FROM poi WHERE id = ?;
+
+deleteAllPois:
+DELETE FROM poi;
+
+-- Collections Queries
+upsertCollection:
+INSERT OR REPLACE INTO collections (
+    id, title, description, image_url, icon_url, color, difficulty,
+    estimated_time_minutes, order_index, is_selected, is_enabled,
+    total_points, completed_points, offline_downloaded, offline_downloaded_at_ms, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllCollections:
+SELECT * FROM collections ORDER BY order_index ASC, title ASC;
+
+selectCollectionById:
+SELECT * FROM collections WHERE id = ?;
+
+updateCollectionFlags:
+UPDATE collections
+SET is_selected = ?, is_enabled = ?, updated_at_ms = ?
+WHERE id = ?;
+
+updateCollectionOfflineStatus:
+UPDATE collections
+SET offline_downloaded = ?, offline_downloaded_at_ms = ?, updated_at_ms = ?
+WHERE id = ?;
+
+deleteAllCollections:
+DELETE FROM collections;
+
+-- Collection-POI Mapping Queries
+upsertCollectionPoi:
+INSERT OR REPLACE INTO collection_poi (collection_id, poi_id, order_index)
+VALUES (?, ?, ?);
+
+selectPoisForCollection:
+SELECT p.* FROM poi p
+INNER JOIN collection_poi cp ON p.id = cp.poi_id
+WHERE cp.collection_id = ?
+ORDER BY cp.order_index ASC;
+
+selectCollectionPoisByCollectionId:
+SELECT * FROM collection_poi WHERE collection_id = ? ORDER BY order_index ASC;
+
+deleteCollectionPoisForCollection:
+DELETE FROM collection_poi WHERE collection_id = ?;
+
+deleteAllCollectionPois:
+DELETE FROM collection_poi;
+
+-- Tags Queries
+upsertTag:
+INSERT OR REPLACE INTO tags (id, name, slug, category, poi_count, updated_at_ms)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectAllTags:
+SELECT * FROM tags ORDER BY name ASC;
+
+deleteAllTags:
+DELETE FROM tags;
+
+-- POI Reviews Queries
+upsertPoiReviews:
+INSERT OR REPLACE INTO poi_reviews (point_id, average_rating, ratings_count, reviews_json, updated_at_ms)
+VALUES (?, ?, ?, ?, ?);
+
+selectPoiReviewsByPointId:
+SELECT * FROM poi_reviews WHERE point_id = ?;
+
+deleteAllPoiReviews:
+DELETE FROM poi_reviews;
+
+-- User Profile Queries
+upsertUserProfile:
+INSERT OR REPLACE INTO user_profile (
+    id, login, name, role, email, birth_date, avatar_url, avatar_full_url,
+    streak_days, longest_streak_days, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectUserProfile:
+SELECT * FROM user_profile LIMIT 1;
+
+clearUserProfile:
+DELETE FROM user_profile;
+
+-- User Interests Queries
+upsertUserInterest:
+INSERT OR REPLACE INTO user_interests (tag_id, weight, onboarding_completed)
+VALUES (?, ?, ?);
+
+selectAllUserInterests:
+SELECT * FROM user_interests;
+
+clearUserInterests:
+DELETE FROM user_interests;
+
+-- User Meta Queries
+upsertMeta:
+INSERT OR REPLACE INTO user_meta (meta_key, meta_value)
+VALUES (?, ?);
+
+selectMeta:
+SELECT meta_value FROM user_meta WHERE meta_key = ?;
+
+clearAllMeta:
+DELETE FROM user_meta;
+
+-- Favorites Queries
+upsertFavorite:
+INSERT OR REPLACE INTO favorites (point_id, created_at_ms)
+VALUES (?, ?);
+
+deleteFavorite:
+DELETE FROM favorites WHERE point_id = ?;
+
+selectAllFavorites:
+SELECT * FROM favorites ORDER BY created_at_ms DESC;
+
+clearFavorites:
+DELETE FROM favorites;
+
+-- User Point Progress Queries
+upsertPointProgress:
+INSERT OR REPLACE INTO user_point_progress (
+    point_id, visited, visited_at, geo_verified, rating, notes, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectAllPointProgress:
+SELECT * FROM user_point_progress;
+
+selectPointProgressByPointId:
+SELECT * FROM user_point_progress WHERE point_id = ?;
+
+clearUserPointProgress:
+DELETE FROM user_point_progress;
+
+-- Achievements Queries
+upsertAchievement:
+INSERT OR REPLACE INTO achievements (
+    id, title, description, icon_url, icon_full_url,
+    points_reward, unlocked, earned_at, current, target, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllAchievements:
+SELECT * FROM achievements;
+
+clearAchievements:
+DELETE FROM achievements;
+
+-- Stats & Leaderboard Cache Queries
+upsertStatsCache:
+INSERT OR REPLACE INTO stats_cache (cache_key, stats_json, leaderboard_json, updated_at_ms)
+VALUES (?, ?, ?, ?);
+
+selectStatsCache:
+SELECT * FROM stats_cache WHERE cache_key = ?;
+
+clearStatsCache:
+DELETE FROM stats_cache;
+
+-- Saved Routes Queries
+upsertSavedRoute:
+INSERT OR REPLACE INTO saved_routes (
+    id, title, poi_ids_json, total_distance_meters, algorithm,
+    created_at, completed, is_local_only, updated_at_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllSavedRoutes:
+SELECT * FROM saved_routes ORDER BY updated_at_ms DESC;
+
+deleteSavedRouteById:
+DELETE FROM saved_routes WHERE id = ?;
+
+deleteSyncedSavedRoutes:
+DELETE FROM saved_routes WHERE is_local_only = 0;
+
+clearSavedRoutes:
+DELETE FROM saved_routes;
+
+-- Feed Cache Queries
+upsertFeedCache:
+INSERT OR REPLACE INTO feed_cache (cache_key, strategy, payload_json, updated_at_ms)
+VALUES (?, ?, ?, ?);
+
+selectFeedCache:
+SELECT * FROM feed_cache WHERE cache_key = ?;
+
+clearFeedCache:
+DELETE FROM feed_cache;
+
+-- Pending Actions Queries
+insertPendingAction:
+INSERT OR REPLACE INTO pending_actions (
+    id, action_type, target_id, payload_json, client_recorded_at,
+    created_at_ms, retry_count, status, last_error
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllPendingActions:
+SELECT * FROM pending_actions ORDER BY created_at_ms ASC;
+
+countPendingActions:
+SELECT COUNT(*) FROM pending_actions;
+
+selectPendingActionsByTypeAndTarget:
+SELECT * FROM pending_actions WHERE action_type = ? AND target_id = ? ORDER BY created_at_ms ASC;
+
+updatePendingActionStatus:
+UPDATE pending_actions
+SET status = ?, last_error = ?, retry_count = ?
+WHERE id = ?;
+
+deletePendingActionById:
+DELETE FROM pending_actions WHERE id = ?;
+
+deletePendingActionsByTypeAndTarget:
+DELETE FROM pending_actions WHERE action_type = ? AND target_id = ?;
+
+clearPendingActions:
+DELETE FROM pending_actions;

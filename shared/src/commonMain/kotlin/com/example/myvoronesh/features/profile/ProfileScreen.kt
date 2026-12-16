@@ -27,6 +27,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +79,7 @@ import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
 import com.example.myvoronesh.core.utils.formatBirthDate
 import com.example.myvoronesh.core.utils.formatDistanceMeters
 import com.example.myvoronesh.core.utils.isValidBirthDate
+import com.example.myvoronesh.data.local.OfflineSyncManager
 import com.example.myvoronesh.data.local.SavedRoute
 import com.example.myvoronesh.features.discovery.DiscoveryViewModel
 import com.example.myvoronesh.features.map.MapViewModel
@@ -92,6 +97,12 @@ import myvoronesh.shared.generated.resources.edit_profile_name_label
 import myvoronesh.shared.generated.resources.edit_profile_name_placeholder
 import myvoronesh.shared.generated.resources.edit_profile_name_required
 import myvoronesh.shared.generated.resources.edit_profile_title
+import myvoronesh.shared.generated.resources.offline_mode_badge
+import myvoronesh.shared.generated.resources.offline_sync_all_synced
+import myvoronesh.shared.generated.resources.offline_sync_pending
+import myvoronesh.shared.generated.resources.offline_sync_retry
+import myvoronesh.shared.generated.resources.offline_sync_status_title
+import myvoronesh.shared.generated.resources.offline_sync_syncing
 import myvoronesh.shared.generated.resources.profile_achievements_shortcut
 import myvoronesh.shared.generated.resources.profile_avatar_cd
 import myvoronesh.shared.generated.resources.profile_avatar_hint
@@ -119,7 +130,9 @@ import myvoronesh.shared.generated.resources.profile_tab_info
 import myvoronesh.shared.generated.resources.profile_tab_routes
 import myvoronesh.shared.generated.resources.profile_title
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import kotlinx.coroutines.launch
 
 private enum class ProfileSubTab { INFO, FAVORITES, ROUTES }
 
@@ -133,7 +146,8 @@ fun ProfileScreen(
     onReplayRoute: (List<QuestPoint>) -> Unit,
     profileViewModel: ProfileViewModel = koinViewModel(),
     discoveryViewModel: DiscoveryViewModel = koinViewModel(),
-    mapViewModel: MapViewModel = koinViewModel()
+    mapViewModel: MapViewModel = koinViewModel(),
+    offlineSyncManager: OfflineSyncManager = koinInject()
 ) {
     val state by profileViewModel.uiState.collectAsState()
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
@@ -142,6 +156,10 @@ fun ProfileScreen(
     val selectedInterests by discoveryViewModel.selectedInterests.collectAsState()
     val availableThemes by discoveryViewModel.availableThemes.collectAsState()
     val mapState by mapViewModel.uiState.collectAsState()
+    val isOnline by offlineSyncManager.isOnline.collectAsState()
+    val pendingSyncCount by offlineSyncManager.pendingCount.collectAsState()
+    val isSyncing by offlineSyncManager.isSyncing.collectAsState()
+    val scope = rememberCoroutineScope()
     val tokens = MyVoroneshTheme.colors
 
     val streakDays = maxOf(state.profile.streakDays, localStreakDays)
@@ -577,6 +595,74 @@ fun ProfileScreen(
                                     checked = isDarkTheme,
                                     onCheckedChange = { profileViewModel.toggleDarkTheme() }
                                 )
+                            }
+                        }
+                    }
+
+                    // Offline & Sync status card
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = tokens.card,
+                            border = BorderStroke(1.dp, tokens.lineStrong),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            !isOnline -> Icons.Rounded.CloudOff
+                                            pendingSyncCount > 0 -> Icons.Rounded.Sync
+                                            else -> Icons.Rounded.CloudDone
+                                        },
+                                        contentDescription = null,
+                                        tint = if (!isOnline) tokens.muted else if (pendingSyncCount > 0) tokens.yellow else tokens.success,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = stringResource(Res.string.offline_sync_status_title),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = tokens.text,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = when {
+                                                isSyncing -> stringResource(Res.string.offline_sync_syncing)
+                                                !isOnline -> stringResource(Res.string.offline_mode_badge)
+                                                pendingSyncCount > 0 -> stringResource(Res.string.offline_sync_pending, pendingSyncCount)
+                                                else -> stringResource(Res.string.offline_sync_all_synced)
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = tokens.muted
+                                        )
+                                    }
+                                }
+                                if (isOnline && pendingSyncCount > 0 && !isSyncing) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                offlineSyncManager.flushPendingActions()
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = stringResource(Res.string.offline_sync_retry),
+                                            color = tokens.yellow,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
