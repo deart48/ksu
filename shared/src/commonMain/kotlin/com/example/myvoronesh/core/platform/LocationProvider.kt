@@ -4,7 +4,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class GeoPoint(
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    val accuracyMeters: Double? = null
 )
 
 interface LocationProvider {

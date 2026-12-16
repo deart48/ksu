@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -110,6 +111,7 @@ import myvoronesh.shared.generated.resources.profile_logout_stay
 import myvoronesh.shared.generated.resources.profile_logout_title
 import myvoronesh.shared.generated.resources.profile_manage_interests
 import myvoronesh.shared.generated.resources.profile_routes_empty
+import myvoronesh.shared.generated.resources.profile_routes_meta
 import myvoronesh.shared.generated.resources.profile_streak_days
 import myvoronesh.shared.generated.resources.profile_streak_title
 import myvoronesh.shared.generated.resources.profile_tab_favorites
@@ -136,10 +138,13 @@ fun ProfileScreen(
     val state by profileViewModel.uiState.collectAsState()
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
     val savedRoutes by discoveryViewModel.savedRoutes.collectAsState()
-    val streakDays by discoveryViewModel.activityStreakDays.collectAsState()
+    val localStreakDays by discoveryViewModel.activityStreakDays.collectAsState()
     val selectedInterests by discoveryViewModel.selectedInterests.collectAsState()
+    val availableThemes by discoveryViewModel.availableThemes.collectAsState()
     val mapState by mapViewModel.uiState.collectAsState()
     val tokens = MyVoroneshTheme.colors
+
+    val streakDays = maxOf(state.profile.streakDays, localStreakDays)
 
     var activeSubTab by remember { mutableStateOf(ProfileSubTab.INFO) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
@@ -152,6 +157,8 @@ fun ProfileScreen(
 
     LaunchedEffect(Unit) {
         profileViewModel.loadProfile()
+        discoveryViewModel.syncFavoritesAndRoutes()
+        discoveryViewModel.loadTagsAndInterests()
     }
 
     val favoritePoints = remember(mapState.questPoints, favoriteIds) {
@@ -521,7 +528,7 @@ fun ProfileScreen(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = "${selectedInterests.size} / 6",
+                                            text = "${selectedInterests.size} / ${availableThemes.size.coerceAtLeast(6)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = tokens.muted
                                         )
@@ -770,16 +777,30 @@ fun ProfileScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "${route.pointIds.size} точек · ${formatDistanceMeters(route.distanceMeters.toDouble())}",
+                                            text = stringResource(
+                                                Res.string.profile_routes_meta,
+                                                route.pointIds.size,
+                                                formatDistanceMeters(route.distanceMeters.toDouble()),
+                                                route.algorithm
+                                            ),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = tokens.muted
                                         )
                                     }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        tint = tokens.yellow
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { discoveryViewModel.deleteSavedRoute(route.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Delete,
+                                                contentDescription = null,
+                                                tint = tokens.muted
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = tokens.yellow
+                                        )
+                                    }
                                 }
                             }
                         }

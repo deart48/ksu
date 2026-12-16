@@ -62,7 +62,11 @@ actual class PlatformLocationProvider(
             }
         }
         bestLast?.let {
-            _currentLocation.value = GeoPoint(it.latitude, it.longitude)
+            _currentLocation.value = GeoPoint(
+                latitude = it.latitude,
+                longitude = it.longitude,
+                accuracyMeters = if (it.hasAccuracy()) it.accuracy.toDouble() else null
+            )
         }
 
         val activeProvider = providers.firstOrNull {
@@ -75,7 +79,11 @@ actual class PlatformLocationProvider(
                 activeProvider,
                 object : LocationListener {
                     override fun onLocationChanged(location: Location) {
-                        _currentLocation.value = GeoPoint(location.latitude, location.longitude)
+                        _currentLocation.value = GeoPoint(
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracyMeters = if (location.hasAccuracy()) location.accuracy.toDouble() else null
+                        )
                     }
                 },
                 Looper.getMainLooper()

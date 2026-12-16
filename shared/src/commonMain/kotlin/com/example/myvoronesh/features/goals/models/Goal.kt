@@ -24,7 +24,9 @@ data class AchievementItem(
     val featured: Boolean,
     val unlocked: Boolean,
     val current: Int,
-    val target: Int
+    val target: Int,
+    val pointsReward: Int = 0,
+    val earnedAt: String? = null
 ) {
     val progress: Float
         get() = if (target > 0) (current.toFloat() / target.toFloat()).coerceIn(0f, 1f) else 0f

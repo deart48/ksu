@@ -5,7 +5,9 @@ import com.example.myvoronesh.core.resources.StringProvider
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.LocationPhotosDto
 import com.example.myvoronesh.data.remote.PhotoDto
+import com.example.myvoronesh.data.remote.PhotoLikeResponse
 import com.example.myvoronesh.data.remote.PhotoUploadResponse
+import com.example.myvoronesh.data.remote.PublicPhotoFeedResponse
 import myvoronesh.shared.generated.resources.Res
 import myvoronesh.shared.generated.resources.album_error_delete
 import myvoronesh.shared.generated.resources.album_error_load
@@ -19,13 +21,15 @@ class PhotoRepository(
     suspend fun uploadPhoto(
         image: PickedImage,
         pointId: String,
-        description: String = ""
+        description: String = "",
+        isPublic: Boolean = false
     ): Result<PhotoUploadResponse> {
         return try {
             val response = apiService.uploadPhoto(
                 pointId = pointId,
                 description = description,
-                image = image
+                image = image,
+                isPublic = isPublic
             )
             if (response.success && response.data != null) {
                 Result.success(response.data)
@@ -44,6 +48,40 @@ class PhotoRepository(
             val response = apiService.getMyPhotos()
             if (response.success && response.data != null) {
                 Result.success(response.data.data)
+            } else {
+                Result.failure(
+                    Exception(response.message ?: stringProvider.getString(Res.string.album_error_load))
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getPublicPhotos(
+        pointId: String? = null,
+        limit: Int = 30,
+        offset: Int = 0
+    ): Result<PublicPhotoFeedResponse> {
+        return try {
+            val response = apiService.getPublicPhotos(pointId = pointId, limit = limit, offset = offset)
+            if (response.success && response.data != null) {
+                Result.success(response.data)
+            } else {
+                Result.failure(
+                    Exception(response.message ?: stringProvider.getString(Res.string.album_error_load))
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePhotoLike(photoId: String): Result<PhotoLikeResponse> {
+        return try {
+            val response = apiService.togglePhotoLike(photoId)
+            if (response.success && response.data != null) {
+                Result.success(response.data)
             } else {
                 Result.failure(
                     Exception(response.message ?: stringProvider.getString(Res.string.album_error_load))

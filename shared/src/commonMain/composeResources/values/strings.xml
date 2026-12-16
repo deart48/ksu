@@ -225,4 +225,75 @@
     <string name="route_nav_mark_visited">Mark visited</string>
     <string name="route_nav_finish">Finish route</string>
     <string name="route_nav_completed_title">Route completed!</string>
+
+    <!-- Phase 4: Feed, Tags, Geo Check-in, Reviews, TSP, Public Photos, Leaderboard, Share & Password Reset -->
+    <string name="map_feed_chip">For you</string>
+    <string name="map_catalog_chip">Catalog</string>
+    <string name="common_minutes_short">%1$d min</string>
+
+    <string name="feed_strategy_hybrid">Personalized (Hybrid CF)</string>
+    <string name="feed_strategy_content">Content-based (cold start)</string>
+    <string name="feed_rating_label">★ %1$s (%2$d)</string>
+
+    <string name="poi_reviews_title">Reviews &amp; rating</string>
+    <string name="poi_reviews_empty">No reviews yet. Be the first to rate this place!</string>
+    <string name="poi_rate_your_visit">Rate this place</string>
+    <string name="poi_rate_notes_placeholder">Share a short impression (optional)…</string>
+    <string name="poi_rate_submit">Save review</string>
+    <string name="poi_rate_saved">Review saved!</string>
+    <string name="poi_rate_error">Failed to save review: %1$s</string>
+
+    <string name="geo_checkin_verified">Geo-verified check-in (%1$d m)</string>
+    <string name="geo_checkin_manual">Marked as visited</string>
+    <string name="geo_checkin_rejected_title">Check-in rejected</string>
+    <string name="geo_checkin_rejected_distance">You are %1$d m away (allowed %2$d m). Move closer to check in.</string>
+    <string name="geo_checkin_rejected_teleport">Plausibility check flagged unusual speed (%1$s km/h). Check-in blocked.</string>
+    <string name="geo_checkin_accuracy">GPS accuracy: ±%1$d m</string>
+
+    <string name="route_algo_label">Optimization algorithm</string>
+    <string name="route_algo_nn">Nearest Neighbor</string>
+    <string name="route_algo_two_opt">2-opt</string>
+    <string name="route_algo_exact">Exact (Held-Karp)</string>
+    <string name="route_optimize_action">Optimize (%1$s)</string>
+    <string name="route_comparison_title">Algorithm comparison</string>
+    <string name="route_comparison_row">%1$s · %2$s · -%3$d%%</string>
+    <string name="route_save_title_placeholder">Route name (optional)</string>
+    <string name="route_save_cta">Save route</string>
+    <string name="route_saved_toast">Route saved to your profile</string>
+    <string name="route_default_name">Voronezh walk (%1$d stops)</string>
+
+    <string name="album_tab_mine">My photos</string>
+    <string name="album_tab_public">Community</string>
+    <string name="album_public_empty_title">Community feed is empty</string>
+    <string name="album_public_empty_subtitle">Upload a photo and mark it public to share with other explorers.</string>
+    <string name="point_photo_make_public">Share to community feed</string>
+
+    <string name="goals_tab_achievements">Achievements</string>
+    <string name="goals_tab_leaderboard">Leaderboard</string>
+    <string name="goals_streak_badge">Streak: %1$d d. (best %2$d)</string>
+    <string name="goals_leaderboard_empty">Leaderboard is empty so far</string>
+    <string name="goals_leaderboard_score">%1$d pts</string>
+    <string name="goals_leaderboard_meta">%1$d pts visited · %2$d ach. · %3$d d. streak</string>
+    <string name="goals_achievement_points">+%1$d pts</string>
+    <string name="goals_share_card_cta">Share card</string>
+    <string name="goals_share_card_title">Achievement card</string>
+    <string name="goals_share_card_unlocked">UNLOCKED</string>
+    <string name="goals_share_card_in_progress">IN PROGRESS</string>
+    <string name="goals_share_card_streak">%1$d day streak</string>
+    <string name="goals_share_card_chooser">Share achievement</string>
+    <string name="goals_share_card_message">I unlocked “%1$s” in MyVORONESH! %2$s</string>
+    <string name="goals_share_card_failed">Unable to open share sheet</string>
+
+    <string name="profile_routes_meta">%1$d stops · %2$s · %3$s</string>
+
+    <string name="forgot_password_identifier_label">Email or login</string>
+    <string name="forgot_password_identifier_placeholder">name@example.com or login</string>
+    <string name="forgot_password_invalid_identifier">Enter your email or login</string>
+    <string name="forgot_password_have_token">I already have a reset token</string>
+    <string name="forgot_password_token_label">Reset token</string>
+    <string name="forgot_password_token_placeholder">Paste token from instructions</string>
+    <string name="forgot_password_new_password_label">New password</string>
+    <string name="forgot_password_reset_cta">Update password</string>
+    <string name="forgot_password_reset_success">Password updated! You can log in now.</string>
+    <string name="forgot_password_token_required">Enter the reset token</string>
 </resources>

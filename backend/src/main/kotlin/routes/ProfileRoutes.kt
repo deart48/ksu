@@ -4,6 +4,7 @@ import config.ResourceNotFoundException
 import config.ValidationException
 import config.requireUserId
 import dto.ApiResponse
+import dto.UpdateInterestsRequest
 import dto.UpdateProfileRequest
 import io.ktor.http.content.*
 import io.ktor.server.request.*
@@ -11,6 +12,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.jvm.javaio.*
 import repository.AvatarRepository
+import repository.RecommenderRepository
 import repository.UserRepository
 
 fun Route.profileRoutes() {
@@ -37,6 +39,19 @@ fun Route.profileRoutes() {
             ) ?: throw ResourceNotFoundException("User not found")
 
             call.respond(updated)
+        }
+
+        get("/interests") {
+            val userId = call.requireUserId()
+            val interests = RecommenderRepository.getUserInterests(userId)
+            call.respond(ApiResponse(success = true, data = interests))
+        }
+
+        put("/interests") {
+            val userId = call.requireUserId()
+            val body = call.receive<UpdateInterestsRequest>()
+            val updated = RecommenderRepository.updateUserInterests(userId, body.tagIds)
+            call.respond(ApiResponse(success = true, data = updated))
         }
 
         post("/avatar") {

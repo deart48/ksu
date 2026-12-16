@@ -28,6 +28,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
@@ -49,6 +50,8 @@ interface ApiService {
     suspend fun register(request: RegisterRequest): AuthResponse
     suspend fun refreshToken(request: RefreshTokenRequest): AuthResponse
     suspend fun logout(request: LogoutRequest = LogoutRequest()): ApiResponse<JsonElement?>
+    suspend fun forgotPassword(request: ForgotPasswordRequest): ApiResponse<ForgotPasswordResponse>
+    suspend fun resetPassword(request: ResetPasswordRequest): ApiResponse<JsonElement?>
 
     suspend fun getProfile(): UserDto
     suspend fun updateProfile(request: UpdateProfileRequest): UserDto
@@ -63,18 +66,61 @@ interface ApiService {
     suspend fun getPoints(questId: String? = null): List<PointDto>
     suspend fun getVisiblePoints(): List<PointDto>
     suspend fun togglePointVisited(pointId: String): ApiResponse<ToggleVisitedResponse>
+    suspend fun togglePointVisitedWithGeo(
+        pointId: String,
+        request: VisitToggleRequest? = null
+    ): ApiResponse<VisitToggleResponse>
+    suspend fun checkInPoint(
+        pointId: String,
+        request: VisitToggleRequest
+    ): ApiResponse<VisitToggleResponse>
+    suspend fun getGeoAnomalies(limit: Int = 50): ApiResponse<List<GeoAnomalyDto>>
+
+    suspend fun getPointReviews(pointId: String): ApiResponse<PointReviewsResponse>
+    suspend fun ratePoint(pointId: String, request: PointRatingRequest): ApiResponse<PointReviewsResponse>
+    suspend fun recordPoiView(pointId: String): ApiResponse<PoiViewResponse>
+
+    suspend fun getTags(): ApiResponse<List<TagDto>>
+    suspend fun getUserInterests(): ApiResponse<UserInterestsDto>
+    suspend fun updateUserInterests(request: UpdateInterestsRequest): ApiResponse<UserInterestsDto>
+    suspend fun getFeed(
+        latitude: Double? = null,
+        longitude: Double? = null,
+        radiusMeters: Double? = null,
+        tag: String? = null,
+        excludeVisited: Boolean = false,
+        limit: Int = 30
+    ): ApiResponse<FeedResponse>
+
+    suspend fun getFavorites(): ApiResponse<FavoritesResponse>
+    suspend fun addFavorite(pointId: String): ApiResponse<JsonElement?>
+    suspend fun removeFavorite(pointId: String): ApiResponse<JsonElement?>
+
+    suspend fun optimizeRoute(request: OptimizeRouteRequest): ApiResponse<OptimizeRouteResponse>
+    suspend fun getSavedRoutes(): ApiResponse<List<SavedRouteDto>>
+    suspend fun createSavedRoute(request: CreateSavedRouteRequest): ApiResponse<SavedRouteDto>
+    suspend fun deleteSavedRoute(routeId: String): ApiResponse<JsonElement?>
 
     suspend fun uploadPhoto(
         pointId: String,
         description: String,
-        image: PickedImage
+        image: PickedImage,
+        isPublic: Boolean = false
     ): ApiResponse<PhotoUploadResponse>
 
     suspend fun getPointPhotos(pointId: String): ApiResponse<List<PhotoDto>>
     suspend fun getMyPhotos(): ApiResponse<MyPhotosData>
+    suspend fun getPublicPhotos(
+        pointId: String? = null,
+        limit: Int = 30,
+        offset: Int = 0
+    ): ApiResponse<PublicPhotoFeedResponse>
+    suspend fun togglePhotoLike(photoId: String): ApiResponse<PhotoLikeResponse>
     suspend fun deletePhoto(photoId: String): ApiResponse<JsonElement?>
 
     suspend fun getStats(): ApiResponse<StatsDto>
+    suspend fun getAchievements(): ApiResponse<List<AchievementDto>>
+    suspend fun getLeaderboard(limit: Int = 20): ApiResponse<LeaderboardResponse>
 }
 
 class ApiClient(
@@ -103,7 +149,9 @@ class ApiClient(
     private fun isPublicAuthPath(encodedPath: String): Boolean =
         encodedPath.endsWith("/auth/login") ||
             encodedPath.endsWith("/auth/register") ||
-            encodedPath.endsWith("/auth/refresh")
+            encodedPath.endsWith("/auth/refresh") ||
+            encodedPath.endsWith("/auth/forgot-password") ||
+            encodedPath.endsWith("/auth/reset-password")
 
     private fun isExcludedFromRefresh(encodedPath: String): Boolean =
         isPublicAuthPath(encodedPath) || encodedPath.endsWith("/auth/logout")
@@ -257,6 +305,19 @@ private class KtorApiService(
         return body()
     }
 
+    private suspend fun HttpResponse.unwrapVisitResponse(): ApiResponse<VisitToggleResponse> {
+        if (status == HttpStatusCode.UnprocessableEntity) {
+            val raw = runCatching { bodyAsText() }.getOrNull()
+            if (!raw.isNullOrBlank()) {
+                val parsed = runCatching {
+                    json.decodeFromString<ApiResponse<VisitToggleResponse>>(raw)
+                }.getOrNull()
+                if (parsed != null) return parsed
+            }
+        }
+        return unwrap()
+    }
+
     override suspend fun login(request: LoginRequest): AuthResponse =
         client.post("api/v1/auth/login") {
             contentType(ContentType.Application.Json)
@@ -277,6 +338,20 @@ private class KtorApiService(
 
     override suspend fun logout(request: LogoutRequest): ApiResponse<JsonElement?> =
         client.post("api/v1/auth/logout") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun forgotPassword(
+        request: ForgotPasswordRequest
+    ): ApiResponse<ForgotPasswordResponse> =
+        client.post("api/v1/auth/forgot-password") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun resetPassword(request: ResetPasswordRequest): ApiResponse<JsonElement?> =
+        client.post("api/v1/auth/reset-password") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }.unwrap()
@@ -345,10 +420,113 @@ private class KtorApiService(
     override suspend fun togglePointVisited(pointId: String): ApiResponse<ToggleVisitedResponse> =
         client.post("api/v1/points/$pointId/visited/toggle").unwrap()
 
+    override suspend fun togglePointVisitedWithGeo(
+        pointId: String,
+        request: VisitToggleRequest?
+    ): ApiResponse<VisitToggleResponse> =
+        client.post("api/v1/points/$pointId/visited/toggle") {
+            if (request != null) {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }.unwrapVisitResponse()
+
+    override suspend fun checkInPoint(
+        pointId: String,
+        request: VisitToggleRequest
+    ): ApiResponse<VisitToggleResponse> =
+        client.post("api/v1/points/$pointId/check-in") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrapVisitResponse()
+
+    override suspend fun getGeoAnomalies(limit: Int): ApiResponse<List<GeoAnomalyDto>> =
+        client.get("api/v1/points/anomalies") {
+            parameter("limit", limit)
+        }.unwrap()
+
+    override suspend fun getPointReviews(pointId: String): ApiResponse<PointReviewsResponse> =
+        client.get("api/v1/points/$pointId/reviews").unwrap()
+
+    override suspend fun ratePoint(
+        pointId: String,
+        request: PointRatingRequest
+    ): ApiResponse<PointReviewsResponse> =
+        client.post("api/v1/points/$pointId/rating") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun recordPoiView(pointId: String): ApiResponse<PoiViewResponse> =
+        client.post("api/v1/poi/$pointId/view").unwrap()
+
+    override suspend fun getTags(): ApiResponse<List<TagDto>> =
+        client.get("api/v1/tags").unwrap()
+
+    override suspend fun getUserInterests(): ApiResponse<UserInterestsDto> =
+        client.get("api/v1/profile/interests").unwrap()
+
+    override suspend fun updateUserInterests(
+        request: UpdateInterestsRequest
+    ): ApiResponse<UserInterestsDto> =
+        client.put("api/v1/profile/interests") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun getFeed(
+        latitude: Double?,
+        longitude: Double?,
+        radiusMeters: Double?,
+        tag: String?,
+        excludeVisited: Boolean,
+        limit: Int
+    ): ApiResponse<FeedResponse> =
+        client.get("api/v1/feed") {
+            latitude?.let { parameter("lat", it) }
+            longitude?.let { parameter("lon", it) }
+            radiusMeters?.let { parameter("radiusMeters", it) }
+            if (!tag.isNullOrBlank()) parameter("tag", tag)
+            parameter("excludeVisited", excludeVisited)
+            parameter("limit", limit)
+        }.unwrap()
+
+    override suspend fun getFavorites(): ApiResponse<FavoritesResponse> =
+        client.get("api/v1/favorites").unwrap()
+
+    override suspend fun addFavorite(pointId: String): ApiResponse<JsonElement?> =
+        client.post("api/v1/favorites/$pointId").unwrap()
+
+    override suspend fun removeFavorite(pointId: String): ApiResponse<JsonElement?> =
+        client.delete("api/v1/favorites/$pointId").unwrap()
+
+    override suspend fun optimizeRoute(
+        request: OptimizeRouteRequest
+    ): ApiResponse<OptimizeRouteResponse> =
+        client.post("api/v1/routes/optimize") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun getSavedRoutes(): ApiResponse<List<SavedRouteDto>> =
+        client.get("api/v1/routes").unwrap()
+
+    override suspend fun createSavedRoute(
+        request: CreateSavedRouteRequest
+    ): ApiResponse<SavedRouteDto> =
+        client.post("api/v1/routes") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.unwrap()
+
+    override suspend fun deleteSavedRoute(routeId: String): ApiResponse<JsonElement?> =
+        client.delete("api/v1/routes/$routeId").unwrap()
+
     override suspend fun uploadPhoto(
         pointId: String,
         description: String,
-        image: PickedImage
+        image: PickedImage,
+        isPublic: Boolean
     ): ApiResponse<PhotoUploadResponse> =
         client.post("api/v1/photos") {
             setBody(
@@ -356,6 +534,7 @@ private class KtorApiService(
                     formData {
                         append("point_id", pointId)
                         append("description", description)
+                        append("is_public", isPublic.toString())
                         append(
                             key = "photo",
                             value = image.bytes,
@@ -378,9 +557,31 @@ private class KtorApiService(
     override suspend fun getMyPhotos(): ApiResponse<MyPhotosData> =
         client.get("api/v1/photos/my").unwrap()
 
+    override suspend fun getPublicPhotos(
+        pointId: String?,
+        limit: Int,
+        offset: Int
+    ): ApiResponse<PublicPhotoFeedResponse> =
+        client.get("api/v1/photos/public") {
+            if (!pointId.isNullOrBlank()) parameter("pointId", pointId)
+            parameter("limit", limit)
+            parameter("offset", offset)
+        }.unwrap()
+
+    override suspend fun togglePhotoLike(photoId: String): ApiResponse<PhotoLikeResponse> =
+        client.post("api/v1/photos/$photoId/like").unwrap()
+
     override suspend fun deletePhoto(photoId: String): ApiResponse<JsonElement?> =
         client.delete("api/v1/photos/$photoId").unwrap()
 
     override suspend fun getStats(): ApiResponse<StatsDto> =
         client.get("api/v1/stats").unwrap()
+
+    override suspend fun getAchievements(): ApiResponse<List<AchievementDto>> =
+        client.get("api/v1/achievements").unwrap()
+
+    override suspend fun getLeaderboard(limit: Int): ApiResponse<LeaderboardResponse> =
+        client.get("api/v1/leaderboard") {
+            parameter("limit", limit)
+        }.unwrap()
 }

@@ -42,6 +42,7 @@ import com.example.myvoronesh.features.goals.GoalsViewModel
 import com.example.myvoronesh.features.map.MapScreen
 import com.example.myvoronesh.features.map.MapViewModel
 import com.example.myvoronesh.features.profile.ProfileScreen
+import com.example.myvoronesh.features.profile.ProfileViewModel
 import com.example.myvoronesh.features.quests.QuestDetailScreen
 import com.example.myvoronesh.features.quests.QuestsScreen
 import kotlinx.coroutines.delay
@@ -299,9 +300,16 @@ private fun MainTabHost(
     val mapViewModel: MapViewModel = koinViewModel()
     val goalsViewModel: GoalsViewModel = koinViewModel()
     val photoAlbumViewModel: PhotoAlbumViewModel = koinViewModel()
+    val profileViewModel: ProfileViewModel = koinViewModel()
+    val profileState by profileViewModel.uiState.collectAsState()
 
     val basketIds by discoveryViewModel.basketPointIds.collectAsState()
     val favoriteIds by discoveryViewModel.favoritePointIds.collectAsState()
+
+    LaunchedEffect(Unit) {
+        discoveryViewModel.syncFavoritesAndRoutes()
+        discoveryViewModel.loadTagsAndInterests()
+    }
 
     val navItems = defaultNavTabItems(
         profileLabel = stringResource(Res.string.nav_profile),
@@ -323,6 +331,7 @@ private fun MainTabHost(
                     discoveryViewModel.buildRouteWithQuestPoints(pts)
                     onOpenRouteNavigation()
                 },
+                profileViewModel = profileViewModel,
                 discoveryViewModel = discoveryViewModel,
                 mapViewModel = mapViewModel
             )
@@ -356,7 +365,8 @@ private fun MainTabHost(
             )
 
             AppNavTab.GOALS -> GoalsScreen(
-                viewModel = goalsViewModel
+                viewModel = goalsViewModel,
+                explorerName = profileState.profile.name
             )
         }
 

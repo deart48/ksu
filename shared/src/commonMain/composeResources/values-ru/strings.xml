@@ -225,4 +225,75 @@
     <string name="route_nav_mark_visited">Отметить посещение</string>
     <string name="route_nav_finish">Завершить маршрут</string>
     <string name="route_nav_completed_title">Маршрут пройден!</string>
+
+    <!-- Phase 4: Feed, Tags, Geo Check-in, Reviews, TSP, Public Photos, Leaderboard, Share & Password Reset -->
+    <string name="map_feed_chip">Для вас</string>
+    <string name="map_catalog_chip">Каталог</string>
+    <string name="common_minutes_short">%1$d мин</string>
+
+    <string name="feed_strategy_hybrid">Персонализировано (Hybrid CF)</string>
+    <string name="feed_strategy_content">Подбор по интересам (холодный старт)</string>
+    <string name="feed_rating_label">★ %1$s (%2$d)</string>
+
+    <string name="poi_reviews_title">Отзывы и рейтинг</string>
+    <string name="poi_reviews_empty">Отзывов пока нет. Оцените это место первым!</string>
+    <string name="poi_rate_your_visit">Оценить точку</string>
+    <string name="poi_rate_notes_placeholder">Поделитесь впечатлением (необязательно)…</string>
+    <string name="poi_rate_submit">Сохранить отзыв</string>
+    <string name="poi_rate_saved">Отзыв сохранён!</string>
+    <string name="poi_rate_error">Не удалось сохранить отзыв: %1$s</string>
+
+    <string name="geo_checkin_verified">Гео-чек-ин подтверждён (%1$d м)</string>
+    <string name="geo_checkin_manual">Отметка о посещении обновлена</string>
+    <string name="geo_checkin_rejected_title">Чек-ин отклонён</string>
+    <string name="geo_checkin_rejected_distance">Вы в %1$d м от точки (допустимо %2$d м). Подойдите ближе.</string>
+    <string name="geo_checkin_rejected_teleport">Анти-чит: нереалистичная скорость перемещения (%1$s км/ч). Чек-ин заблокирован.</string>
+    <string name="geo_checkin_accuracy">Точность GPS: ±%1$d м</string>
+
+    <string name="route_algo_label">Алгоритм оптимизации</string>
+    <string name="route_algo_nn">Ближайший сосед</string>
+    <string name="route_algo_two_opt">2-opt</string>
+    <string name="route_algo_exact">Точный (Held-Karp)</string>
+    <string name="route_optimize_action">Оптимизировать (%1$s)</string>
+    <string name="route_comparison_title">Сравнение алгоритмов</string>
+    <string name="route_comparison_row">%1$s · %2$s · -%3$d%%</string>
+    <string name="route_save_title_placeholder">Название маршрута (необязательно)</string>
+    <string name="route_save_cta">Сохранить маршрут</string>
+    <string name="route_saved_toast">Маршрут сохранён в профиль</string>
+    <string name="route_default_name">Прогулка по Воронежу (%1$d точек)</string>
+
+    <string name="album_tab_mine">Мои фото</string>
+    <string name="album_tab_public">Лента</string>
+    <string name="album_public_empty_title">Публичных фото пока нет</string>
+    <string name="album_public_empty_subtitle">Включите публикацию при загрузке снимка, чтобы поделиться с городом.</string>
+    <string name="point_photo_make_public">Опубликовать в общей ленте</string>
+
+    <string name="goals_tab_achievements">Достижения</string>
+    <string name="goals_tab_leaderboard">Рейтинг</string>
+    <string name="goals_streak_badge">Серия: %1$d дн. (рекорд %2$d)</string>
+    <string name="goals_leaderboard_empty">Рейтинг пока пуст</string>
+    <string name="goals_leaderboard_score">%1$d очк.</string>
+    <string name="goals_leaderboard_meta">%1$d мест · %2$d достиж. · серия %3$d дн.</string>
+    <string name="goals_achievement_points">+%1$d очк.</string>
+    <string name="goals_share_card_cta">Поделиться</string>
+    <string name="goals_share_card_title">Карточка достижения</string>
+    <string name="goals_share_card_unlocked">ПОЛУЧЕНО</string>
+    <string name="goals_share_card_in_progress">В ПРОГРЕССЕ</string>
+    <string name="goals_share_card_streak">Серия %1$d дн.</string>
+    <string name="goals_share_card_chooser">Поделиться достижением</string>
+    <string name="goals_share_card_message">Моё достижение «%1$s» в MyVORONESH! %2$s</string>
+    <string name="goals_share_card_failed">Не удалось открыть окно отправки</string>
+
+    <string name="profile_routes_meta">%1$d точек · %2$s · %3$s</string>
+
+    <string name="forgot_password_identifier_label">Email или логин</string>
+    <string name="forgot_password_identifier_placeholder">name@example.com или логин</string>
+    <string name="forgot_password_invalid_identifier">Введите email или логин</string>
+    <string name="forgot_password_have_token">У меня уже есть токен сброса</string>
+    <string name="forgot_password_token_label">Токен сброса</string>
+    <string name="forgot_password_token_placeholder">Вставьте токен из инструкции</string>
+    <string name="forgot_password_new_password_label">Новый пароль</string>
+    <string name="forgot_password_reset_cta">Обновить пароль</string>
+    <string name="forgot_password_reset_success">Пароль обновлён! Теперь можно войти.</string>
+    <string name="forgot_password_token_required">Введите токен сброса</string>
 </resources>

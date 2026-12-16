@@ -4,6 +4,7 @@ import config.*
 import dto.ApiResponse
 import io.ktor.http.*
 import io.ktor.http.content.*
+import io.ktor.server.auth.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -11,6 +12,26 @@ import io.ktor.utils.io.jvm.javaio.*
 import repository.PhotoRepository
 import java.io.File
 import java.io.FileOutputStream
+
+fun Route.publicPhotoRoutes() {
+    route("/photos") {
+        authenticate(Security.JWT_AUTH_NAME, optional = true) {
+            get("/public") {
+                val viewerUserId = call.authenticatedUserId()
+                val pointId = call.request.queryParameters["pointId"]?.takeIf { it.isNotBlank() }
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 30
+                val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+                val feed = PhotoRepository.getPublicPhotos(
+                    viewerUserId = viewerUserId,
+                    pointId = pointId,
+                    limit = limit,
+                    offset = offset
+                )
+                call.respond(ApiResponse(success = true, data = feed))
+            }
+        }
+    }
+}
 
 fun Route.photoRoutes() {
     route("/photos") {
@@ -99,6 +120,13 @@ fun Route.photoRoutes() {
             val userId = call.requireUserId()
             val result = PhotoRepository.getMyPhotos(userId)
             call.respond(ApiResponse(success = true, data = result))
+        }
+
+        post("/{photoId}/like") {
+            val userId = call.requireUserId()
+            val photoId = Validation.requireUuid(call.parameters["photoId"], "photoId")
+            val likeResult = PhotoRepository.togglePhotoLike(userId, photoId)
+            call.respond(ApiResponse(success = true, data = likeResult))
         }
 
         delete("/{photoId}") {

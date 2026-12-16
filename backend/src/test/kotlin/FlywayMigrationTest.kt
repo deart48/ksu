@@ -101,6 +101,19 @@ class FlywayMigrationTest {
     }
 
     @Test
+    fun `V3 migration adds Phase 4 tables columns and DESIGN md quest colors`() {
+        val v3 = readResource("db/migration/V3__phase4_features.sql")
+        assertTrue(v3.contains("CREATE TABLE geo_anomalies"))
+        assertTrue(v3.contains("CREATE TABLE photo_likes"))
+        assertTrue(v3.contains("check_in_latitude"))
+        assertTrue(v3.contains("streak_days"))
+        assertTrue(v3.contains("'#DDA8FF'"))
+        assertTrue(v3.contains("'#FFD188'"))
+        assertTrue(v3.contains("'#A8FFA6'"))
+        assertTrue(v3.contains("'#4B0082'"))
+    }
+
+    @Test
     fun `Flyway migrations V1 and V2 execute cleanly on real PostgreSQL PostGIS when TEST_DB_URL is set`() {
         val dbUrl = System.getenv("TEST_DB_URL") ?: return
         val dbUser = System.getenv("TEST_DB_USER") ?: "postgres"
@@ -116,7 +129,7 @@ class FlywayMigrationTest {
 
             flyway.clean()
             val result = flyway.migrate()
-            assertEquals(2, result.migrationsExecuted)
+            assertEquals(3, result.migrationsExecuted)
 
             ds.connection.use { conn ->
                 fun queryInt(sql: String): Int =

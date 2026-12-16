@@ -21,7 +21,7 @@ val mapkitApiKey = (localProperties.getProperty("MAPKIT_API_KEY")
 val releaseApiBaseUrl = (localProperties.getProperty("API_BASE_URL")
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://api.myvoronesh.example/")
+    ?: "https://myvoronez.deartdevops.tech/")
     .trim()
     .let { if (it.endsWith("/")) it else "$it/" }
     .replace("\\", "\\\\")
@@ -30,7 +30,7 @@ val debugApiBaseUrl = (localProperties.getProperty("DEBUG_API_BASE_URL")?.takeIf
     ?: System.getenv("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: localProperties.getProperty("API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() }
-    ?: "http://10.0.2.2:8080/")
+    ?: "https://myvoronez.deartdevops.tech/")
     .trim()
     .let { if (it.endsWith("/")) it else "$it/" }
     .replace("\\", "\\\\")

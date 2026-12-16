@@ -3,6 +3,7 @@ package com.example.myvoronesh.features.map
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myvoronesh.core.platform.GeoPoint
+import com.example.myvoronesh.core.platform.LocationProvider
 import com.example.myvoronesh.features.map.models.QuestPoint
 import com.example.myvoronesh.features.quests.QuestsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,19 @@ enum class BottomNavScreen {
     MAP, PROFILE, GALLERY, QUESTS, GOALS
 }
 
+data class GeoCheckInFeedback(
+    val pointId: String,
+    val accepted: Boolean,
+    val visited: Boolean,
+    val geoVerified: Boolean,
+    val plausibilityStatus: String,
+    val distanceToPointMeters: Double? = null,
+    val effectiveRadiusMeters: Double? = null,
+    val speedFromPreviousMps: Double? = null,
+    val accuracyMeters: Double? = null,
+    val serverMessage: String? = null
+)
+
 data class MapUiState(
     val selectedScreen: BottomNavScreen = BottomNavScreen.MAP,
     val currentZoom: Float = 12f,
@@ -24,12 +38,14 @@ data class MapUiState(
     val isLoading: Boolean = false,
     val selectedPoint: QuestPoint? = null,
     val activeRoutePoints: List<GeoPoint> = emptyList(),
-    val focusTarget: GeoPoint? = null
+    val focusTarget: GeoPoint? = null,
+    val geoFeedback: GeoCheckInFeedback? = null
 )
 
 class MapViewModel(
     private val mapRepository: MapRepository,
-    private val questsRepository: QuestsRepository
+    private val questsRepository: QuestsRepository,
+    private val locationProvider: LocationProvider? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MapUiState())
@@ -91,23 +107,84 @@ class MapViewModel(
     }
 
     fun toggleVisited(pointId: String, visited: Boolean) {
-        viewModelScope.launch {
-            mapRepository.togglePointVisited(pointId)
+        locationProvider?.requestLocationUpdate()
+        val liveLoc = locationProvider?.currentLocation?.value
 
-            _uiState.update { state ->
-                state.copy(
-                    questPoints = state.questPoints.map { point ->
-                        if (point.id == pointId) point.copy(visited = visited) else point
-                    },
-                    visiblePoints = state.visiblePoints.map { point ->
-                        if (point.id == pointId) point.copy(visited = visited) else point
-                    },
-                    selectedPoint = state.selectedPoint?.let { selected ->
-                        if (selected.id == pointId) selected.copy(visited = visited) else selected
+        viewModelScope.launch {
+            val result = mapRepository.togglePointVisitedWithGeo(
+                pointId = pointId,
+                visited = visited,
+                location = liveLoc
+            )
+
+            result.onSuccess { response ->
+                if (response.anomalyDetected) {
+                    _uiState.update { state ->
+                        state.copy(
+                            geoFeedback = GeoCheckInFeedback(
+                                pointId = pointId,
+                                accepted = false,
+                                visited = false,
+                                geoVerified = false,
+                                plausibilityStatus = response.plausibilityStatus,
+                                distanceToPointMeters = response.distanceToPointMeters,
+                                effectiveRadiusMeters = response.effectiveRadiusMeters,
+                                speedFromPreviousMps = response.speedFromPreviousMps,
+                                accuracyMeters = liveLoc?.accuracyMeters,
+                                serverMessage = response.anomalyReason
+                            )
+                        )
                     }
-                )
+                    return@onSuccess
+                }
+
+                val nextVisited = response.visited
+                _uiState.update { state ->
+                    state.copy(
+                        questPoints = state.questPoints.map { point ->
+                            if (point.id == pointId) point.copy(visited = nextVisited) else point
+                        },
+                        visiblePoints = state.visiblePoints.map { point ->
+                            if (point.id == pointId) point.copy(visited = nextVisited) else point
+                        },
+                        selectedPoint = state.selectedPoint?.let { selected ->
+                            if (selected.id == pointId) selected.copy(visited = nextVisited) else selected
+                        },
+                        geoFeedback = GeoCheckInFeedback(
+                            pointId = pointId,
+                            accepted = true,
+                            visited = nextVisited,
+                            geoVerified = response.geoVerified,
+                            plausibilityStatus = response.plausibilityStatus,
+                            distanceToPointMeters = response.distanceToPointMeters,
+                            effectiveRadiusMeters = response.effectiveRadiusMeters,
+                            speedFromPreviousMps = response.speedFromPreviousMps,
+                            accuracyMeters = liveLoc?.accuracyMeters,
+                            serverMessage = null
+                        )
+                    )
+                }
+            }.onFailure {
+                // Offline fallback preserves UX while keeping manual state locally
+                _uiState.update { state ->
+                    state.copy(
+                        questPoints = state.questPoints.map { point ->
+                            if (point.id == pointId) point.copy(visited = visited) else point
+                        },
+                        visiblePoints = state.visiblePoints.map { point ->
+                            if (point.id == pointId) point.copy(visited = visited) else point
+                        },
+                        selectedPoint = state.selectedPoint?.let { selected ->
+                            if (selected.id == pointId) selected.copy(visited = visited) else selected
+                        }
+                    )
+                }
             }
         }
+    }
+
+    fun clearGeoFeedback() {
+        _uiState.update { it.copy(geoFeedback = null) }
     }
 
     fun selectScreen(screen: BottomNavScreen) {

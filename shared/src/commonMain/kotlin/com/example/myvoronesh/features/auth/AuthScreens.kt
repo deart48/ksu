@@ -32,9 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +53,6 @@ import com.example.myvoronesh.core.ui.components.PrimaryPillButton
 import com.example.myvoronesh.core.ui.components.SectionEyebrow
 import com.example.myvoronesh.core.ui.components.TonedImage
 import com.example.myvoronesh.core.ui.theme.MyVoroneshTheme
-import com.example.myvoronesh.core.utils.isValidEmail
 import myvoronesh.shared.generated.resources.Res
 import myvoronesh.shared.generated.resources.app_name
 import myvoronesh.shared.generated.resources.auth_hide_password
@@ -64,13 +60,18 @@ import myvoronesh.shared.generated.resources.auth_show_password
 import myvoronesh.shared.generated.resources.back
 import myvoronesh.shared.generated.resources.common_back
 import myvoronesh.shared.generated.resources.forgot_password_back_to_login
-import myvoronesh.shared.generated.resources.forgot_password_email_label
 import myvoronesh.shared.generated.resources.forgot_password_eyebrow
+import myvoronesh.shared.generated.resources.forgot_password_have_token
 import myvoronesh.shared.generated.resources.forgot_password_hero
-import myvoronesh.shared.generated.resources.forgot_password_invalid_email
+import myvoronesh.shared.generated.resources.forgot_password_identifier_label
+import myvoronesh.shared.generated.resources.forgot_password_identifier_placeholder
+import myvoronesh.shared.generated.resources.forgot_password_new_password_label
+import myvoronesh.shared.generated.resources.forgot_password_reset_cta
 import myvoronesh.shared.generated.resources.forgot_password_send
 import myvoronesh.shared.generated.resources.forgot_password_sent_message
 import myvoronesh.shared.generated.resources.forgot_password_subtitle
+import myvoronesh.shared.generated.resources.forgot_password_token_label
+import myvoronesh.shared.generated.resources.forgot_password_token_placeholder
 import myvoronesh.shared.generated.resources.login_button
 import myvoronesh.shared.generated.resources.login_eyebrow
 import myvoronesh.shared.generated.resources.login_forgot_password
@@ -424,14 +425,11 @@ fun RegistrationScreen(
 
 @Composable
 fun ForgotPasswordScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    viewModel: ForgotPasswordViewModel = koinViewModel()
 ) {
+    val state by viewModel.uiState.collectAsState()
     val tokens = MyVoroneshTheme.colors
-    var email by remember { mutableStateOf("") }
-    var submittedEmail by remember { mutableStateOf<String?>(null) }
-    var validationError by remember { mutableStateOf(false) }
-
-    val invalidMessage = stringResource(Res.string.forgot_password_invalid_email)
 
     AmbientGlowBackground {
         Column(
@@ -471,39 +469,46 @@ fun ForgotPasswordScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             DesignInputField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    validationError = false
-                },
-                label = stringResource(Res.string.forgot_password_email_label),
-                placeholder = "name@example.com",
-                isError = validationError,
-                errorText = if (validationError) invalidMessage else null,
+                value = state.identifier,
+                onValueChange = viewModel::updateIdentifier,
+                label = stringResource(Res.string.forgot_password_identifier_label),
+                placeholder = stringResource(Res.string.forgot_password_identifier_placeholder),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Done
                 )
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             PrimaryPillButton(
                 text = stringResource(Res.string.forgot_password_send),
-                onClick = {
-                    val trimmed = email.trim()
-                    if (isValidEmail(trimmed)) {
-                        submittedEmail = trimmed
-                        validationError = false
-                    } else {
-                        validationError = true
-                    }
-                },
+                isLoading = state.isLoading && !state.stepReset,
+                onClick = viewModel::requestReset,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (submittedEmail != null) {
-                Spacer(modifier = Modifier.height(18.dp))
+            if (!state.stepReset) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .clickable(onClick = viewModel::switchToTokenStep)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(Res.string.forgot_password_have_token),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.muted,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (state.submittedIdentifier != null) {
+                Spacer(modifier = Modifier.height(16.dp))
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = tokens.card,
@@ -522,11 +527,70 @@ fun ForgotPasswordScreen(
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = stringResource(Res.string.forgot_password_sent_message, submittedEmail!!),
+                            text = stringResource(
+                                Res.string.forgot_password_sent_message,
+                                state.submittedIdentifier!!
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = tokens.text
                         )
                     }
+                }
+            }
+
+            if (state.stepReset) {
+                Spacer(modifier = Modifier.height(18.dp))
+                DesignInputField(
+                    value = state.token,
+                    onValueChange = viewModel::updateToken,
+                    label = stringResource(Res.string.forgot_password_token_label),
+                    placeholder = stringResource(Res.string.forgot_password_token_placeholder),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                PasswordInputField(
+                    value = state.newPassword,
+                    onValueChange = viewModel::updateNewPassword,
+                    label = stringResource(Res.string.forgot_password_new_password_label),
+                    placeholder = stringResource(Res.string.login_placeholder_password),
+                    showPassword = state.showPassword,
+                    onToggleShowPassword = viewModel::togglePasswordVisibility,
+                    showPasswordDesc = stringResource(Res.string.auth_show_password),
+                    hidePasswordDesc = stringResource(Res.string.auth_hide_password),
+                    keyboardActions = KeyboardActions(onDone = { viewModel.submitNewPassword() })
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                PrimaryPillButton(
+                    text = stringResource(Res.string.forgot_password_reset_cta),
+                    isLoading = state.isLoading,
+                    onClick = viewModel::submitNewPassword,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (!state.error.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                AuthErrorBanner(message = state.error!!)
+            }
+
+            if (!state.successMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = tokens.success.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = state.successMessage!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.success,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
                 }
             }
 

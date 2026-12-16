@@ -1,8 +1,13 @@
 package com.example.myvoronesh.features.map
 
+import com.example.myvoronesh.core.platform.GeoPoint
 import com.example.myvoronesh.data.remote.ApiService
 import com.example.myvoronesh.data.remote.MediaUrlResolver
 import com.example.myvoronesh.data.remote.PointDto
+import com.example.myvoronesh.data.remote.PointRatingRequest
+import com.example.myvoronesh.data.remote.PointReviewsResponse
+import com.example.myvoronesh.data.remote.VisitToggleRequest
+import com.example.myvoronesh.data.remote.VisitToggleResponse
 import com.example.myvoronesh.features.map.models.QuestPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -33,6 +38,61 @@ class MapRepository(
             apiService.togglePointVisited(pointId).success
         } catch (_: Exception) {
             false
+        }
+    }
+
+    suspend fun togglePointVisitedWithGeo(
+        pointId: String,
+        visited: Boolean,
+        location: GeoPoint?
+    ): Result<VisitToggleResponse> {
+        return try {
+            val request = VisitToggleRequest(
+                latitude = location?.latitude,
+                longitude = location?.longitude,
+                accuracyMeters = location?.accuracyMeters,
+                visited = visited
+            )
+            val response = apiService.togglePointVisitedWithGeo(pointId, request)
+            val data = response.data ?: VisitToggleResponse(visited = visited)
+            if (response.success && !data.anomalyDetected) {
+                Result.success(data)
+            } else {
+                Result.success(
+                    data.copy(
+                        anomalyDetected = true,
+                        anomalyReason = data.anomalyReason ?: response.message
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getPointReviews(pointId: String): Result<PointReviewsResponse> {
+        return try {
+            val res = apiService.getPointReviews(pointId)
+            if (res.success && res.data != null) {
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to load reviews"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ratePoint(pointId: String, rating: Int, notes: String?): Result<PointReviewsResponse> {
+        return try {
+            val res = apiService.ratePoint(pointId, PointRatingRequest(rating = rating, notes = notes))
+            if (res.success && res.data != null) {
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to rate point"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

@@ -1,14 +1,24 @@
 package repository
 
+import algorithm.GeoAntiCheat
+import algorithm.GeoUtils
+import algorithm.PreviousVisitSnapshot
 import config.AppConfig
 import config.ResourceNotFoundException
 import config.Validation
-import dto.PointDto
+import config.ValidationException
+import dto.*
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.javatime.CurrentDateTime
 import org.jetbrains.exposed.sql.javatime.datetime
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.slf4j.LoggerFactory
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+import kotlin.math.roundToInt
 
 object Pois : Table("poi") {
     val id = varchar("id", 36)
@@ -44,11 +54,37 @@ object UserPointProgress : Table("user_point_progress") {
     val visitedAt = datetime("visited_at").nullable()
     val rating = short("rating").nullable()
     val notes = text("notes").nullable()
+    val checkInLatitude = decimal("check_in_latitude", 10, 8).nullable()
+    val checkInLongitude = decimal("check_in_longitude", 11, 8).nullable()
+    val checkInAccuracyMeters = double("check_in_accuracy_meters").nullable()
+    val geoVerified = bool("geo_verified").default(false)
 
     override val primaryKey = PrimaryKey(userId, pointId)
 }
 
+object GeoAnomalies : Table("geo_anomalies") {
+    val id = varchar("id", 36)
+    val userId = varchar("user_id", 36)
+    val pointId = varchar("point_id", 36)
+    val prevPointId = varchar("prev_point_id", 36).nullable()
+    val prevLat = double("prev_lat").nullable()
+    val prevLon = double("prev_lon").nullable()
+    val prevVisitedAt = datetime("prev_visited_at").nullable()
+    val currLat = double("curr_lat")
+    val currLon = double("curr_lon")
+    val distanceToPointMeters = double("distance_to_point_meters")
+    val distanceFromPrevMeters = double("distance_from_prev_meters").nullable()
+    val elapsedSeconds = long("elapsed_seconds").nullable()
+    val speedMps = double("speed_mps").nullable()
+    val anomalyType = varchar("anomaly_type", 32)
+    val details = text("details").nullable()
+    val createdAt = datetime("created_at").defaultExpression(CurrentDateTime)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
 object PointRepository {
+    private val logger = LoggerFactory.getLogger("GeoAntiCheat")
 
     fun getPoints(questId: String?, userId: String?): List<PointDto> {
         if (questId != null) {
@@ -142,15 +178,50 @@ object PointRepository {
     }
 
     /**
-     * Toggles a user's visit state for [pointId] using upsert semantics on `user_point_progress`
-     * and upserts `user_quest_progress` for every collection containing the POI.
+     * Legacy helper preserved for backwards compatibility with existing tests/callers.
      */
-    fun togglePointVisited(userId: String, pointId: String): Boolean {
+    fun togglePointVisited(userId: String, pointId: String): Boolean =
+        togglePointVisitedWithGeo(userId = userId, pointId = pointId, request = null).visited
+
+    /**
+     * Geo-aware visit verification & toggle:
+     * - If `latitude`/`longitude` are supplied when marking visited, runs server-side radius check
+     *   plus plausible velocity check against the user's previous `visited_at` coordinates.
+     * - Logs anomalies to `geo_anomalies` + structured log and refuses check-in (`anomalyDetected = true`).
+     * - When coordinates are omitted (manual toggle), keeps legacy behavior cleanly.
+     */
+    fun togglePointVisitedWithGeo(
+        userId: String,
+        pointId: String,
+        request: VisitToggleRequest? = null,
+        now: LocalDateTime = LocalDateTime.now()
+    ): VisitToggleResponse {
         Validation.requireUuid(userId, "userId")
         Validation.requirePointId(pointId, "pointId")
 
-        return transaction {
-            ensurePoiExists(pointId)
+        val hasLat = request?.latitude != null
+        val hasLon = request?.longitude != null
+        if (hasLat != hasLon) {
+            throw ValidationException("latitude and longitude must be provided together")
+        }
+        if (hasLat && hasLon) {
+            val lat = request!!.latitude!!
+            val lon = request.longitude!!
+            if (!GeoUtils.isValidCoordinate(lat, lon)) {
+                throw ValidationException("Invalid GPS coordinates")
+            }
+            val acc = request.accuracyMeters
+            if (acc != null && (!acc.isFinite() || acc < 0.0)) {
+                throw ValidationException("accuracyMeters must be non-negative")
+            }
+        }
+
+        val state = transaction {
+            val poiRow = Pois
+                .select(Pois.id, Pois.latitude, Pois.longitude)
+                .where { (Pois.id eq pointId) and (Pois.isActive eq true) }
+                .singleOrNull()
+                ?: throw ResourceNotFoundException("Point '$pointId' not found")
 
             val currentlyVisited = UserPointProgress
                 .select(UserPointProgress.visited)
@@ -161,11 +232,150 @@ object PointRepository {
                 .singleOrNull()
                 ?.get(UserPointProgress.visited) ?: false
 
-            val newVisited = !currentlyVisited
-            upsertPointProgressInTx(userId, pointId, newVisited)
-            syncCollectionProgressInTx(userId, pointId)
-            newVisited
+            val targetVisited = request?.visited ?: !currentlyVisited
+
+            if (targetVisited && hasLat && hasLon) {
+                val prevRow = UserPointProgress
+                    .innerJoin(Pois, { UserPointProgress.pointId }, { Pois.id })
+                    .select(
+                        UserPointProgress.pointId,
+                        UserPointProgress.visitedAt,
+                        UserPointProgress.checkInLatitude,
+                        UserPointProgress.checkInLongitude,
+                        Pois.latitude,
+                        Pois.longitude
+                    )
+                    .where {
+                        (UserPointProgress.userId eq userId) and
+                            (UserPointProgress.visited eq true) and
+                            UserPointProgress.visitedAt.isNotNull() and
+                            (UserPointProgress.pointId neq pointId)
+                    }
+                    .orderBy(UserPointProgress.visitedAt to SortOrder.DESC)
+                    .limit(1)
+                    .singleOrNull()
+
+                val previousVisit = prevRow?.let {
+                    val prevLat = (it[UserPointProgress.checkInLatitude] ?: it[Pois.latitude]).toDouble()
+                    val prevLon = (it[UserPointProgress.checkInLongitude] ?: it[Pois.longitude]).toDouble()
+                    PreviousVisitSnapshot(
+                        pointId = it[UserPointProgress.pointId],
+                        latitude = prevLat,
+                        longitude = prevLon,
+                        visitedAt = it[UserPointProgress.visitedAt]!!
+                    )
+                }
+
+                val geoEval = GeoAntiCheat.evaluateCheckIn(
+                    poiLatitude = poiRow[Pois.latitude].toDouble(),
+                    poiLongitude = poiRow[Pois.longitude].toDouble(),
+                    userLatitude = request!!.latitude!!,
+                    userLongitude = request.longitude!!,
+                    accuracyMeters = request.accuracyMeters,
+                    previousVisit = previousVisit,
+                    now = now
+                )
+
+                if (!geoEval.allowed) {
+                    val anomalyId = UUID.randomUUID().toString()
+                    GeoAnomalies.insert {
+                        it[id] = anomalyId
+                        it[GeoAnomalies.userId] = userId
+                        it[GeoAnomalies.pointId] = pointId
+                        it[prevPointId] = previousVisit?.pointId
+                        it[prevLat] = previousVisit?.latitude
+                        it[prevLon] = previousVisit?.longitude
+                        it[prevVisitedAt] = previousVisit?.visitedAt
+                        it[currLat] = request.latitude
+                        it[currLon] = request.longitude
+                        it[distanceToPointMeters] = geoEval.distanceToPointMeters
+                        it[distanceFromPrevMeters] = geoEval.distanceFromPreviousMeters
+                        it[elapsedSeconds] = geoEval.elapsedSeconds
+                        it[speedMps] = geoEval.speedFromPreviousMps
+                        it[anomalyType] = geoEval.anomalyType ?: GeoAntiCheat.ANOMALY_OUT_OF_RADIUS
+                        it[details] = geoEval.reason
+                        it[createdAt] = now
+                    }
+                    logger.warn(
+                        "Geo anomaly detected: type={} userId={} pointId={} distToPoint={}m distFromPrev={}m elapsed={}s speed={}m/s",
+                        geoEval.anomalyType,
+                        userId,
+                        pointId,
+                        geoEval.distanceToPointMeters.roundToInt(),
+                        geoEval.distanceFromPreviousMeters?.roundToInt(),
+                        geoEval.elapsedSeconds,
+                        geoEval.speedFromPreviousMps?.let { s -> (s * 100.0).roundToInt() / 100.0 }
+                    )
+
+                    return@transaction VisitToggleResponse(
+                        visited = currentlyVisited,
+                        geoVerified = false,
+                        distanceToPointMeters = round2(geoEval.distanceToPointMeters),
+                        effectiveRadiusMeters = round2(geoEval.effectiveRadiusMeters),
+                        distanceFromPreviousMeters = geoEval.distanceFromPreviousMeters?.let(::round2),
+                        elapsedSeconds = geoEval.elapsedSeconds,
+                        speedFromPreviousMps = geoEval.speedFromPreviousMps?.let(::round2),
+                        plausibilityStatus = geoEval.plausibilityStatus,
+                        anomalyDetected = true,
+                        anomalyReason = geoEval.reason
+                    )
+                }
+
+                // Geo-verified check-in passed
+                upsertPointProgressInTx(
+                    userId = userId,
+                    pointId = pointId,
+                    visited = true,
+                    now = now,
+                    checkInLat = request.latitude,
+                    checkInLon = request.longitude,
+                    accuracyMeters = request.accuracyMeters,
+                    geoVerified = true
+                )
+                syncCollectionProgressInTx(userId, pointId, now)
+                UserRepository.updateActivityStreakInTx(userId, now.toLocalDate(), now)
+                AchievementRepository.evaluateAndGetInTx(userId, now)
+
+                return@transaction VisitToggleResponse(
+                    visited = true,
+                    geoVerified = true,
+                    distanceToPointMeters = round2(geoEval.distanceToPointMeters),
+                    effectiveRadiusMeters = round2(geoEval.effectiveRadiusMeters),
+                    distanceFromPreviousMeters = geoEval.distanceFromPreviousMeters?.let(::round2),
+                    elapsedSeconds = geoEval.elapsedSeconds,
+                    speedFromPreviousMps = geoEval.speedFromPreviousMps?.let(::round2),
+                    plausibilityStatus = geoEval.plausibilityStatus,
+                    anomalyDetected = false,
+                    anomalyReason = null
+                )
+            }
+
+            // Manual toggle without GPS coordinates or un-visiting
+            upsertPointProgressInTx(
+                userId = userId,
+                pointId = pointId,
+                visited = targetVisited,
+                now = now,
+                checkInLat = null,
+                checkInLon = null,
+                accuracyMeters = null,
+                geoVerified = false
+            )
+            syncCollectionProgressInTx(userId, pointId, now)
+            if (targetVisited) {
+                UserRepository.updateActivityStreakInTx(userId, now.toLocalDate(), now)
+                AchievementRepository.evaluateAndGetInTx(userId, now)
+            }
+
+            VisitToggleResponse(
+                visited = targetVisited,
+                geoVerified = false,
+                plausibilityStatus = if (targetVisited) "MANUAL" else "UNVISITED",
+                anomalyDetected = false
+            )
         }
+
+        return state
     }
 
     /**
@@ -177,9 +387,140 @@ object PointRepository {
 
         return transaction {
             ensurePoiExists(pointId)
-            upsertPointProgressInTx(userId, pointId, visited)
-            syncCollectionProgressInTx(userId, pointId)
+            val now = LocalDateTime.now()
+            upsertPointProgressInTx(
+                userId = userId,
+                pointId = pointId,
+                visited = visited,
+                now = now,
+                checkInLat = null,
+                checkInLon = null,
+                accuracyMeters = null,
+                geoVerified = false
+            )
+            syncCollectionProgressInTx(userId, pointId, now)
+            if (visited) {
+                UserRepository.updateActivityStreakInTx(userId, now.toLocalDate(), now)
+                AchievementRepository.evaluateAndGetInTx(userId, now)
+            }
             visited
+        }
+    }
+
+    fun getUserGeoAnomalies(userId: String, limit: Int = 50): List<GeoAnomalyDto> {
+        Validation.requireUuid(userId, "userId")
+        return transaction {
+            GeoAnomalies
+                .innerJoin(Pois, { GeoAnomalies.pointId }, { Pois.id })
+                .selectAll()
+                .where { GeoAnomalies.userId eq userId }
+                .orderBy(GeoAnomalies.createdAt to SortOrder.DESC)
+                .limit(limit.coerceIn(1, 200))
+                .map { row ->
+                    GeoAnomalyDto(
+                        id = row[GeoAnomalies.id],
+                        pointId = row[GeoAnomalies.pointId],
+                        pointTitle = row[Pois.title],
+                        prevPointId = row[GeoAnomalies.prevPointId],
+                        distanceToPointMeters = round2(row[GeoAnomalies.distanceToPointMeters]),
+                        distanceFromPreviousMeters = row[GeoAnomalies.distanceFromPrevMeters]?.let(::round2),
+                        elapsedSeconds = row[GeoAnomalies.elapsedSeconds],
+                        speedMps = row[GeoAnomalies.speedMps]?.let(::round2),
+                        anomalyType = row[GeoAnomalies.anomalyType],
+                        details = row[GeoAnomalies.details],
+                        createdAt = row[GeoAnomalies.createdAt].format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                    )
+                }
+        }
+    }
+
+    fun ratePoint(
+        userId: String,
+        pointId: String,
+        rating: Int,
+        notes: String?
+    ): PointReviewsResponse {
+        Validation.requireUuid(userId, "userId")
+        Validation.requirePointId(pointId, "pointId")
+        if (rating !in 1..5) {
+            throw ValidationException("Rating must be between 1 and 5")
+        }
+        val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanNotes != null && cleanNotes.length > 2000) {
+            throw ValidationException("Review text must not exceed 2000 characters")
+        }
+
+        transaction {
+            ensurePoiExists(pointId)
+            UserPointProgress.upsert(
+                keys = arrayOf(UserPointProgress.userId, UserPointProgress.pointId),
+                onUpdateExclude = listOf(
+                    UserPointProgress.visited,
+                    UserPointProgress.visitedAt,
+                    UserPointProgress.checkInLatitude,
+                    UserPointProgress.checkInLongitude,
+                    UserPointProgress.checkInAccuracyMeters,
+                    UserPointProgress.geoVerified
+                )
+            ) {
+                it[UserPointProgress.userId] = userId
+                it[UserPointProgress.pointId] = pointId
+                it[UserPointProgress.visited] = false
+                it[UserPointProgress.visitedAt] = null
+                it[UserPointProgress.rating] = rating.toShort()
+                it[UserPointProgress.notes] = cleanNotes
+                it[UserPointProgress.geoVerified] = false
+            }
+        }
+        return getPointReviews(pointId)
+    }
+
+    fun getPointReviews(pointId: String): PointReviewsResponse {
+        Validation.requirePointId(pointId, "pointId")
+        return transaction {
+            ensurePoiExists(pointId)
+
+            val rows = UserPointProgress
+                .innerJoin(Users, { UserPointProgress.userId }, { Users.id })
+                .select(
+                    Users.id,
+                    Users.name,
+                    Users.avatarUrl,
+                    UserPointProgress.rating,
+                    UserPointProgress.notes,
+                    UserPointProgress.visitedAt
+                )
+                .where {
+                    (UserPointProgress.pointId eq pointId) and
+                        UserPointProgress.rating.isNotNull() and
+                        (Users.isActive eq true)
+                }
+                .orderBy(UserPointProgress.visitedAt to SortOrder.DESC, Users.name to SortOrder.ASC)
+                .toList()
+
+            val reviews = rows.map { row ->
+                PointReviewDto(
+                    userId = row[Users.id],
+                    userName = row[Users.name],
+                    userAvatarFullUrl = AppConfig.buildUploadUrl(row[Users.avatarUrl]),
+                    rating = row[UserPointProgress.rating]!!.toInt(),
+                    notes = row[UserPointProgress.notes],
+                    visitedAt = row[UserPointProgress.visitedAt]?.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                )
+            }
+
+            val avg = if (reviews.isNotEmpty()) {
+                round2(reviews.map { it.rating }.average())
+            } else {
+                null
+            }
+
+            PointReviewsResponse(
+                pointId = pointId,
+                averageRating = avg,
+                ratingsCount = reviews.size,
+                reviews = reviews
+            )
         }
     }
 
@@ -193,8 +534,20 @@ object PointRepository {
         }
     }
 
-    private fun upsertPointProgressInTx(userId: String, pointId: String, visited: Boolean) {
-        val now = if (visited) LocalDateTime.now() else null
+    private fun upsertPointProgressInTx(
+        userId: String,
+        pointId: String,
+        visited: Boolean,
+        now: LocalDateTime,
+        checkInLat: Double?,
+        checkInLon: Double?,
+        accuracyMeters: Double?,
+        geoVerified: Boolean
+    ) {
+        val visitedAtVal = if (visited) now else null
+        val latBd = checkInLat?.let { BigDecimal.valueOf(it).setScale(8, RoundingMode.HALF_UP) }
+        val lonBd = checkInLon?.let { BigDecimal.valueOf(it).setScale(8, RoundingMode.HALF_UP) }
+
         UserPointProgress.upsert(
             keys = arrayOf(UserPointProgress.userId, UserPointProgress.pointId),
             onUpdateExclude = listOf(UserPointProgress.rating, UserPointProgress.notes)
@@ -202,11 +555,15 @@ object PointRepository {
             it[UserPointProgress.userId] = userId
             it[UserPointProgress.pointId] = pointId
             it[UserPointProgress.visited] = visited
-            it[UserPointProgress.visitedAt] = now
+            it[UserPointProgress.visitedAt] = visitedAtVal
+            it[UserPointProgress.checkInLatitude] = latBd
+            it[UserPointProgress.checkInLongitude] = lonBd
+            it[UserPointProgress.checkInAccuracyMeters] = accuracyMeters
+            it[UserPointProgress.geoVerified] = geoVerified
         }
     }
 
-    private fun syncCollectionProgressInTx(userId: String, pointId: String) {
+    private fun syncCollectionProgressInTx(userId: String, pointId: String, now: LocalDateTime) {
         val collectionIds = CollectionPois
             .select(CollectionPois.collectionId)
             .where { CollectionPois.poiId eq pointId }
@@ -236,7 +593,6 @@ object PointRepository {
                 )
             }
 
-        val now = LocalDateTime.now()
         for (collectionId in collectionIds) {
             val total = totalByCollection[collectionId] ?: 0
             val (completed, earned) = visitedStatsByCollection[collectionId] ?: (0 to 0)
@@ -263,7 +619,7 @@ object PointRepository {
         }
     }
 
-    private fun ResultRow.toPointDto(isVisited: Boolean, includeQuestMeta: Boolean): PointDto {
+    internal fun ResultRow.toPointDto(isVisited: Boolean, includeQuestMeta: Boolean): PointDto {
         val rawImageUrl = this[Pois.imageUrl]
         val normalizedImageUrl = rawImageUrl?.let { AppConfig.normalizeUploadRelativePath(it) }
         return PointDto(
@@ -286,4 +642,7 @@ object PointRepository {
             questColor = if (includeQuestMeta) this[Collections.color] else null
         )
     }
+
+    private fun round2(value: Double): Double =
+        (value * 100.0).roundToInt() / 100.0
 }
