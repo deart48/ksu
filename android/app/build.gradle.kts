@@ -7,11 +7,14 @@ plugins {
 }
 
 val localProperties = Properties().apply {
-    val candidates = listOf(
-        project.file("../local.properties"),
-        rootProject.file("local.properties")
-    )
-    candidates.firstOrNull { it.exists() }?.inputStream()?.use { load(it) }
+    listOf(
+        rootProject.file("local.properties"),
+        project.file("../local.properties")
+    ).forEach { file ->
+        if (file.exists()) {
+            file.inputStream().use { load(it) }
+        }
+    }
 }
 val mapkitApiKey = (localProperties.getProperty("MAPKIT_API_KEY")
     ?: System.getenv("MAPKIT_API_KEY")
@@ -26,7 +29,8 @@ val releaseApiBaseUrl = (localProperties.getProperty("API_BASE_URL")
     .let { if (it.endsWith("/")) it else "$it/" }
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
-val debugApiBaseUrl = (localProperties.getProperty("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
+val debugApiBaseUrl = ((project.findProperty("DEBUG_API_BASE_URL") as? String)?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: System.getenv("DEBUG_API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: localProperties.getProperty("API_BASE_URL")?.takeIf { it.isNotBlank() }
     ?: System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() }

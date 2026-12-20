@@ -5,6 +5,16 @@ import com.example.myvoronesh.core.platform.currentTimeMillis
 
 class TokenManager(private val storage: TokenStore) {
 
+    private var onTokensInvalidatedListener: (() -> Unit)? = null
+
+    internal fun setOnTokensInvalidatedListener(listener: (() -> Unit)?) {
+        onTokensInvalidatedListener = listener
+    }
+
+    private fun notifyTokensChanged() {
+        onTokensInvalidatedListener?.invoke()
+    }
+
     companion object {
         private const val KEY_ACCESS_TOKEN = "auth_access_token"
         private const val KEY_REFRESH_TOKEN = "auth_refresh_token"
@@ -18,11 +28,17 @@ class TokenManager(private val storage: TokenStore) {
 
     var accessToken: String?
         get() = storage.getString(KEY_ACCESS_TOKEN, null)
-        set(value) = storage.putString(KEY_ACCESS_TOKEN, value)
+        set(value) {
+            storage.putString(KEY_ACCESS_TOKEN, value)
+            notifyTokensChanged()
+        }
 
     var refreshToken: String?
         get() = storage.getString(KEY_REFRESH_TOKEN, null)
-        set(value) = storage.putString(KEY_REFRESH_TOKEN, value)
+        set(value) {
+            storage.putString(KEY_REFRESH_TOKEN, value)
+            notifyTokensChanged()
+        }
 
     var expiresAtEpochMs: Long
         get() = storage.getLong(KEY_EXPIRES_AT_MS, 0L)
@@ -70,6 +86,7 @@ class TokenManager(private val storage: TokenStore) {
         storage.putString(KEY_USER_LOGIN, userLogin)
         storage.putString(KEY_USER_EMAIL, email)
         storage.putString(KEY_USER_ROLE, role)
+        notifyTokensChanged()
     }
 
     fun updateTokens(
@@ -91,9 +108,11 @@ class TokenManager(private val storage: TokenStore) {
             storage.putString(KEY_USER_EMAIL, user.email)
             storage.putString(KEY_USER_ROLE, user.role)
         }
+        notifyTokensChanged()
     }
 
     fun clear() {
         storage.clear()
+        notifyTokensChanged()
     }
 }

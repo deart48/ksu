@@ -68,6 +68,7 @@
 				170000010000000000000001 /* Sources */,
 				130000010000000000000001 /* Frameworks */,
 				180000010000000000000001 /* Resources */,
+				185000010000000000000001 /* Copy Compose Multiplatform Resources */,
 			);
 			buildRules = (
 			);
@@ -121,6 +122,24 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		185000010000000000000001 /* Copy Compose Multiplatform Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Compose Multiplatform Resources";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/compose-resources\"\nfor CANDIDATE in \\\n  \"${SRCROOT}/../shared/build/compose/ios/Shared/compose-resources\" \\\n  \"${SRCROOT}/../shared/build/compose/cocoapods/compose-resources\" \\\n  \"${SRCROOT}/../shared/build/bin/iosSimulatorArm64/debugFramework/Shared.framework/compose-resources\" \\\n  \"${SRCROOT}/../shared/build/bin/iosArm64/releaseFramework/Shared.framework/compose-resources\"; do\n  if [ -d \"$CANDIDATE\" ]; then\n    rm -rf \"$DEST\"\n    mkdir -p \"$DEST\"\n    cp -R \"$CANDIDATE/.\" \"$DEST/\"\n    echo \"Copied Compose resources from $CANDIDATE to $DEST\"\n    exit 0\n  fi\ndone\necho \"Note: compose-resources directory not found in shared/build; skipping copy.\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		170000010000000000000001 /* Sources */ = {

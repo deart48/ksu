@@ -8,6 +8,8 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.authProvider
+import io.ktor.client.plugins.auth.providers.BearerAuthProvider
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -150,9 +152,21 @@ class ApiClient(
     private val normalizedBaseUrl: String = environment.normalizedBaseUrl
     private val baseHost: String? = runCatching { Url(normalizedBaseUrl).host }.getOrNull()
     private val refreshMutex = Mutex()
+    private var httpClientInitialized = false
 
     init {
         MediaUrlResolver.defaultBaseUrl = normalizedBaseUrl
+        tokenManager.setOnTokensInvalidatedListener {
+            clearCachedAuthTokens()
+        }
+    }
+
+    fun clearCachedAuthTokens() {
+        if (httpClientInitialized) {
+            runCatching {
+                httpClient.authProvider<BearerAuthProvider>()?.clearToken()
+            }
+        }
     }
 
     val json = Json {
@@ -208,6 +222,7 @@ class ApiClient(
     }
 
     val httpClient: HttpClient by lazy {
+        httpClientInitialized = true
         createClient(httpClientEngine) {
             install(ContentNegotiation) {
                 json(this@ApiClient.json)

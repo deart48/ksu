@@ -161,6 +161,7 @@ fun MapScreen(
     questsViewModel: QuestsViewModel = koinViewModel()
 ) {
     val mapState by mapViewModel.uiState.collectAsState()
+    val userLocation by mapViewModel.userLocation.collectAsState()
     val questsForDialog by questsViewModel.questsForDialog.collectAsState()
     val tokens = MyVoroneshTheme.colors
 
@@ -185,7 +186,7 @@ fun MapScreen(
         NativeVoronezhMap(
             pins = pins,
             routePoints = mapState.activeRoutePoints,
-            userLocation = null,
+            userLocation = userLocation,
             focusTarget = mapState.focusTarget,
             mapUpdateTrigger = mapState.visiblePoints.size,
             onPinClick = { pinId -> mapViewModel.onPinSelected(pinId) },

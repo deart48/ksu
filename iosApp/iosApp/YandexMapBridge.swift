@@ -10,7 +10,7 @@ enum YandexMapBridge {
         #if canImport(YandexMapsMobile)
         let apiKey = (Bundle.main.object(forInfoDictionaryKey: "MAPKIT_API_KEY") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !apiKey.isEmpty else { return }
+        guard !apiKey.isEmpty, !apiKey.hasPrefix("$(") else { return }
 
         YMKMapKit.setApiKey(apiKey)
         YMKMapKit.sharedInstance().onStart()

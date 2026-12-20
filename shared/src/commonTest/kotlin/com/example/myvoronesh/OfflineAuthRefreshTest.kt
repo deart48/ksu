@@ -198,4 +198,50 @@ class OfflineAuthRefreshTest {
         assertEquals("fresh-access", tokenManager.accessToken)
         assertEquals("fresh-refresh", tokenManager.refreshToken)
     }
+
+    @Test
+    fun accountSwitch_clearsKtorCachedBearerTokenImmediately() = runTest {
+        val tokenManager = TokenManager(InMemoryTokenStore())
+        val sessionEventBus = SessionEventBus()
+        val seenAuthHeaders = mutableListOf<String?>()
+
+        val mainEngine = MockEngine { request ->
+            seenAuthHeaders.add(request.headers[HttpHeaders.Authorization])
+            respond(
+                content = """{"id":"u1","login":"demo","name":"Demo"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = ApiClient(
+            tokenManager = tokenManager,
+            sessionEventBus = sessionEventBus,
+            environment = env,
+            httpClientEngine = mainEngine
+        )
+
+        tokenManager.saveAuthData(
+            accessToken = "user-a-token",
+            refreshToken = "user-a-refresh",
+            expiresInSeconds = 3600,
+            userId = "uA",
+            userName = "User A",
+            userLogin = "user_a"
+        )
+        client.apiService.getProfile()
+
+        tokenManager.clear()
+        tokenManager.saveAuthData(
+            accessToken = "user-b-token",
+            refreshToken = "user-b-refresh",
+            expiresInSeconds = 3600,
+            userId = "uB",
+            userName = "User B",
+            userLogin = "user_b"
+        )
+        client.apiService.getProfile()
+
+        assertEquals(listOf<String?>("Bearer user-a-token", "Bearer user-b-token"), seenAuthHeaders)
+    }
 }

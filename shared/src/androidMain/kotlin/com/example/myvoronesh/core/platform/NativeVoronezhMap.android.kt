@@ -292,34 +292,46 @@ actual fun NativeVoronezhMap(
         }
     }
 
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> {
-                    if (AndroidMapKitController.isInitialized) {
-                        runCatching {
-                            MapKitFactory.getInstance().onStart()
-                            mapView?.onStart()
-                        }
+    DisposableEffect(lifecycle, mapView) {
+        val mv = mapView
+        if (mv == null) {
+            onDispose { }
+        } else {
+            var isMapViewStarted = false
+            fun startMapView() {
+                if (!isMapViewStarted && AndroidMapKitController.isInitialized) {
+                    runCatching {
+                        mv.onStart()
+                        isMapViewStarted = true
                     }
                 }
-                Lifecycle.Event.ON_STOP -> {
-                    if (AndroidMapKitController.isInitialized) {
-                        runCatching {
-                            mapView?.onStop()
-                            MapKitFactory.getInstance().onStop()
-                        }
-                    }
-                }
-                else -> {}
             }
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            placemarks.clear()
-            tapListeners.clear()
-            renderedStates.clear()
+            fun stopMapView() {
+                if (isMapViewStarted) {
+                    runCatching { mv.onStop() }
+                    isMapViewStarted = false
+                }
+            }
+
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                startMapView()
+            }
+
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> startMapView()
+                    Lifecycle.Event.ON_STOP -> stopMapView()
+                    else -> {}
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                stopMapView()
+                placemarks.clear()
+                tapListeners.clear()
+                renderedStates.clear()
+            }
         }
     }
 }

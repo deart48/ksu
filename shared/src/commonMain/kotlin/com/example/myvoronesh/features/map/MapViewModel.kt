@@ -52,7 +52,11 @@ class MapViewModel(
     private val _uiState = MutableStateFlow(MapUiState())
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
 
+    val userLocation: StateFlow<GeoPoint?> =
+        locationProvider?.currentLocation ?: MutableStateFlow(null)
+
     init {
+        locationProvider?.requestLocationUpdate()
         loadQuestPoints()
         observeActiveQuests()
     }

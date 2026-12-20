@@ -11,11 +11,15 @@ actual class PlatformBuildConfig {
 
     actual val apiBaseUrl: String
         get() = (info?.get("API_BASE_URL") as? String)
-            ?.takeIf { it.isNotBlank() }
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("$(") }
             ?: "https://myvoronez.deartdevops.tech/"
 
     actual val mapkitApiKey: String
-        get() = (info?.get("MAPKIT_API_KEY") as? String).orEmpty()
+        get() = (info?.get("MAPKIT_API_KEY") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("$(") }
+            .orEmpty()
 
     actual val isDebug: Boolean
         get() = (info?.get("IS_DEBUG") as? Boolean) ?: false
