@@ -304,7 +304,9 @@ class PostgisIntegrationApiTest {
             }
             assertEquals(HttpStatusCode.OK, optRes.status)
             val optData = gson.fromJson(optRes.bodyAsText(), JsonObject::class.java)["data"].asJsonObject
-            assertEquals(3, optData["orderedPoints"].asJsonArray.size())
+            assertEquals(3, optData["orderedPoiIds"].asJsonArray.size())
+            assertEquals(3, optData["points"].asJsonArray.size())
+            assertEquals("exact", optData["algorithmUsed"].asString)
 
             val saveRes = client.post("/api/v1/routes") {
                 header(HttpHeaders.Authorization, "Bearer $userToken")
@@ -313,6 +315,14 @@ class PostgisIntegrationApiTest {
             }
             assertEquals(HttpStatusCode.Created, saveRes.status)
             val routeId = gson.fromJson(saveRes.bodyAsText(), JsonObject::class.java)["data"].asJsonObject["id"].asString
+
+            val listRoutesRes = client.get("/api/v1/routes") {
+                header(HttpHeaders.Authorization, "Bearer $userToken")
+            }
+            assertEquals(HttpStatusCode.OK, listRoutesRes.status)
+            val savedRouteIds = gson.fromJson(listRoutesRes.bodyAsText(), JsonObject::class.java)["data"]
+                .asJsonArray.map { it.asJsonObject["id"].asString }
+            assertTrue(routeId in savedRouteIds, "Saved route must be listed by GET /api/v1/routes")
 
             val delRouteRes = client.delete("/api/v1/routes/$routeId") {
                 header(HttpHeaders.Authorization, "Bearer $userToken")
